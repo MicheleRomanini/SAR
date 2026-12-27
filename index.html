@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050810">
+<title>SAR Packet Link — Beta</title>
+<style>
+:root{
+  --p-bg:#050810;--p-panel:#0c1220;--p-raised:#111a2b;--p-line:#263451;
+  --p-text:#e7edf5;--p-muted:#9aa9bc;--p-cyan:#22d3ee;--p-mint:#34d399;
+  --p-amber:#fbbf24;--p-red:#f87171;--p-blue:#7dd3fc;
+  --bg:var(--p-bg);--panel:var(--p-panel);--raised:var(--p-raised);--line:var(--p-line);
+  --text:var(--p-text);--muted:var(--p-muted);--accent:var(--p-cyan);--ok:var(--p-mint);
+  --warn:var(--p-amber);--danger:var(--p-red);--radius:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{color-scheme:dark;scroll-behavior:smooth}
+body{font:16px/1.5 Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text);min-height:100dvh;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45}
+button,input,select,textarea{border-radius:6px}
+button{border:1px solid var(--line);background:var(--raised);color:var(--text);min-height:44px;padding:10px 14px;font-weight:700;transition:transform .15s ease,background .15s ease,border-color .15s ease}
+button:hover{background:#17243a;border-color:#3a5078}button:active{transform:scale(.98)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#06232a}button.primary:hover{background:#67e8f9}
+button.warn{background:var(--warn);border-color:var(--warn);color:#2d2103}button.danger{border-color:#7f1d1d;color:#fecaca}
+button.ghost{background:transparent}button.small{min-height:36px;padding:6px 10px;font-size:13px}
+input,select,textarea{width:100%;border:1px solid var(--line);background:#080e19;color:var(--text);padding:10px 12px;min-height:44px}
+textarea{min-height:90px;resize:vertical}label{display:grid;gap:6px;color:var(--muted);font-size:13px;font-weight:700}
+input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--accent)}label.check{display:flex;align-items:center;gap:10px;color:var(--text)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}[hidden]{display:none!important}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}
+.eyebrow{font:700 11px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.topbar{position:sticky;top:0;z-index:20;background:rgba(5,8,16,.96);border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
+.topbar-inner{display:flex;align-items:center;gap:16px;padding:12px 16px;max-width:1600px;margin:auto}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}.brand-mark{width:12px;height:12px;border:2px solid var(--accent);border-radius:50%;box-shadow:0 0 16px #22d3ee66;flex:none}
+.brand h1{font:800 18px/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.04em;white-space:nowrap}.brand small{color:var(--warn);font:700 10px ui-monospace,monospace;letter-spacing:.12em}
+.header-status{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0}.status-copy{text-align:right;line-height:1.2}.status-copy strong{display:block;font-size:13px}.status-copy span{display:block;color:var(--muted);font-size:11px;white-space:nowrap}
+.led{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}.led.on{background:var(--ok);box-shadow:0 0 12px #34d39988;animation:pulse 1.6s ease-in-out infinite}.led.bad{background:var(--danger)}
+.notice{max-width:1600px;margin:12px auto 0;padding:0 16px}.notice-inner{border:1px solid #6b5311;background:#241e0c;color:#fde68a;padding:10px 14px;border-radius:6px;font-size:13px}
+main{max-width:1600px;margin:0 auto;padding:18px 16px 100px}.view{animation:enter .18s ease-out}.role-view{display:none}.role-view.active{display:block}
+.field-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:18px}.field-head h2,.page-title{font:800 clamp(25px,5vw,42px)/1.05 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.055em}.field-head p{color:var(--muted);margin-top:6px}
+.route-badge{border:1px solid var(--line);padding:8px 12px;border-radius:6px;font:700 12px ui-monospace,monospace;white-space:nowrap}.route-badge.ok{border-color:#166534;color:#bbf7d0}.route-badge.bad{border-color:#7f1d1d;color:#fecaca}
+.action-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.action-btn{min-height:104px;text-align:left;padding:18px;display:flex;flex-direction:column;justify-content:space-between;background:var(--panel);border-width:1px}.action-btn strong{font:800 20px/1.1 ui-monospace,monospace;letter-spacing:-.04em}.action-btn span{font-size:12px;color:var(--muted);font-weight:400}.action-btn.found{grid-column:1/-1;background:var(--accent);color:#06232a;border-color:var(--accent);min-height:116px}.action-btn.found span{color:#164e5a}.action-btn.medical{border-color:#7f1d1d}.action-btn.fire{border-color:#92400e}.action-btn.ok-action{border-color:#166534}
+.field-lower{display:grid;gap:16px;margin-top:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;min-width:0}.panel h2,.panel h3{font:800 15px/1.2 ui-monospace,monospace;letter-spacing:-.02em;margin-bottom:12px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.panel-head h2,.panel-head h3{margin:0}
+.fix-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fix-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.fix-actions button{flex:1}.meta{color:var(--muted);font-size:13px}.empty{border:1px dashed var(--line);padding:18px;border-radius:6px;color:var(--muted);font-size:14px}
+.queue-list,.incident-list,.team-list,.route-list{display:grid;gap:8px}.queue-item,.incident,.team-row,.route-row{border-top:1px solid var(--line);padding:12px 0}.queue-item:first-child,.incident:first-child,.team-row:first-child,.route-row:first-child{border-top:0}.queue-item{display:flex;justify-content:space-between;gap:12px}.queue-item p{font-size:14px}.state{font:700 11px ui-monospace,monospace;text-transform:uppercase;white-space:nowrap}.state.ok{color:var(--ok)}.state.wait{color:var(--warn)}.state.bad{color:var(--danger)}
+.base-grid{display:grid;gap:14px}.map-panel{padding:0;overflow:hidden;min-height:430px;display:flex;flex-direction:column}.map-toolbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);gap:8px}.map-wrap{position:relative;flex:1;min-height:350px;background:#070d18}#baseMap{display:block;width:100%;height:100%;position:absolute;inset:0}.map-caption{position:absolute;left:12px;bottom:10px;background:#050810dd;border:1px solid var(--line);border-radius:4px;padding:5px 8px;color:var(--muted);font:11px ui-monospace,monospace;pointer-events:none}
+.incident{border-left:3px solid var(--accent);padding-left:12px}.incident.critical{border-left-color:var(--danger)}.incident.routine{border-left-color:var(--ok)}.incident h4{font-size:14px;margin-bottom:4px}.incident p{font-size:13px;color:var(--muted)}.incident-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.team-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px}.team-row strong{font-family:ui-monospace,monospace}.team-row .coords{grid-column:1/-1;font-size:12px;color:var(--muted)}
+.repeater-hero{border:1px solid #155e75;background:#08202b;padding:22px;border-radius:var(--radius);margin-bottom:16px}.repeater-hero h2{font:800 clamp(24px,6vw,38px)/1.1 ui-monospace,monospace;margin:6px 0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}.stat{border-top:1px solid #155e75;padding-top:10px}.stat strong{display:block;font:800 26px ui-monospace,monospace}.stat span{font-size:11px;color:var(--muted)}
+.chat-layout{display:grid;gap:14px}.chat-messages{display:flex;flex-direction:column;gap:12px;min-height:240px;max-height:55dvh;overflow:auto}.chat-msg{max-width:85%;border-left:2px solid var(--line);padding-left:12px}.chat-msg.mine{align-self:flex-end;border-left:0;border-right:2px solid var(--accent);padding:0 12px 0 0;text-align:right}.chat-msg small{color:var(--muted);font:11px ui-monospace,monospace}.chat-msg p{margin-top:3px;white-space:pre-wrap;overflow-wrap:anywhere}.chat-compose{display:grid;gap:8px}.chat-compose .row{display:grid;grid-template-columns:1fr auto;gap:8px}.chat-compose input{min-width:0}
+.log-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.log-table{width:100%;border-collapse:collapse;font:12px/1.5 ui-monospace,monospace}.log-table th,.log-table td{text-align:left;border-bottom:1px solid var(--line);padding:9px 8px;vertical-align:top}.log-table th{color:var(--muted);position:sticky;top:0;background:var(--panel)}.log-wrap{overflow:auto;max-height:65dvh}.rx{color:var(--ok)}.tx{color:var(--blue)}.relay{color:var(--warn)}
+.settings-grid{display:grid;gap:14px}.settings-section{display:grid;gap:14px}.settings-section .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.settings-section .three{display:grid;grid-template-columns:1fr;gap:12px}.settings-actions{display:flex;flex-wrap:wrap;gap:8px}.help{font-size:13px;color:var(--muted)}.help strong{color:var(--text)}
+.bottom-nav{position:fixed;z-index:30;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);background:#080e19f5;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}.bottom-nav button{border:0;border-radius:0;background:transparent;color:var(--muted);font:700 11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.06em;min-height:58px}.bottom-nav button.active{color:var(--accent);background:#0d1b27;box-shadow:inset 0 2px var(--accent)}
+dialog{width:min(560px,calc(100% - 24px));max-height:90dvh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:0}dialog::backdrop{background:#000b}.dialog-head{position:sticky;top:0;background:var(--panel);z-index:2;display:flex;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid var(--line)}.dialog-head h2{font:800 20px ui-monospace,monospace}.dialog-body{padding:16px;display:grid;gap:14px}.dialog-foot{position:sticky;bottom:0;background:var(--panel);display:flex;justify-content:flex-end;gap:8px;padding:16px;border-top:1px solid var(--line)}
+.toast{position:fixed;z-index:60;left:50%;bottom:82px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:#e7edf5;color:#050810;border-radius:6px;padding:11px 16px;font-weight:700;box-shadow:0 10px 30px #0008;animation:enter .18s ease-out}
+@keyframes pulse{50%{opacity:.45}}@keyframes enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(min-width:700px){.field-lower{grid-template-columns:1fr 1fr}.settings-grid{grid-template-columns:1fr 1fr}.settings-section .three{grid-template-columns:repeat(3,1fr)}.chat-layout{grid-template-columns:minmax(0,1fr) 320px}.action-grid{grid-template-columns:repeat(2,1fr)}.action-btn{min-height:128px}.action-btn strong{font-size:24px}}
+@media(min-width:1050px){.base-grid{grid-template-columns:240px minmax(0,1fr) 340px;align-items:start}.base-grid .map-panel{grid-column:2;grid-row:1/span 2;min-height:650px}.base-grid .teams-panel{grid-column:1;grid-column:1}.base-grid .incidents-panel{grid-column:3;grid-row:1}.base-grid .base-actions-panel{grid-column:1;grid-row:2}.field-role{max-width:1000px;margin:auto}.action-grid{grid-template-columns:repeat(4,1fr)}.action-btn.found{grid-column:1/-1}.bottom-nav{position:sticky;top:65px;bottom:auto;max-width:1600px;margin:0 auto;background:var(--bg);border-top:0}.bottom-nav button{min-height:44px}.bottom-nav button.active{box-shadow:inset 0 -2px var(--accent)}main{padding-top:14px}.field-role .action-btn{min-height:150px}}
+@media(max-width:420px){.brand h1{font-size:15px}.status-copy{display:none}.topbar-inner{gap:10px;padding:10px 12px}main{padding-left:12px;padding-right:12px}.action-btn{padding:14px;min-height:96px}.action-btn strong{font-size:17px}.panel{padding:13px}.stats strong{font-size:21px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><div><h1>SAR / PACKET LINK</h1><small>FIELD BETA 0.1</small></div></div>
+    <div class="header-status">
+      <div class="status-copy"><strong id="headerRole">Field node</strong><span id="headerConnection">Not connected</span></div>
+      <span class="led" id="connectionLed" aria-hidden="true"></span>
+      <button class="small" id="connectButton" data-action="connect">Connect</button>
+    </div>
+  </div>
+</header>
+<div class="notice" id="demoNotice" hidden><div class="notice-inner"><strong>Demo radio:</strong> open this page in a second tab or window, then use Base there. Demo traffic stays inside this browser and does not key a real radio.</div></div>
+<main>
+  <section class="view" id="operateView">
+    <div class="role-view field-role" id="fieldRole">
+      <div class="field-head"><div><div class="eyebrow">Field reporting</div><h2>Send what base needs.</h2><p>Position and team identity are attached automatically.</p></div><div class="route-badge bad" id="routeBadge">NO CONFIRMED ROUTE</div></div>
+      <div class="action-grid">
+        <button class="action-btn found" data-incident="found"><strong>PERSON FOUND</strong><span>Condition, mobility and extraction</span></button>
+        <button class="action-btn medical" data-incident="medical"><strong>MEDICAL</strong><span>Patients, severity and response</span></button>
+        <button class="action-btn fire" data-incident="fire"><strong>FIRE</strong><span>Fire behaviour and people at risk</span></button>
+        <button class="action-btn" data-incident="assistance"><strong>ASSISTANCE</strong><span>Extraction, equipment or personnel</span></button>
+        <button class="action-btn ok-action" data-action="team-ok"><strong>TEAM OK</strong><span>Send a routine status report</span></button>
+      </div>
+      <div class="field-lower">
+        <section class="panel"><div class="panel-head"><h3>POSITION</h3><span class="eyebrow" id="fixAge">NO FIX</span></div><div class="fix-grid"><div><div class="eyebrow">Latitude</div><strong class="mono" id="fixLat">—</strong></div><div><div class="eyebrow">Longitude</div><strong class="mono" id="fixLon">—</strong></div></div><p class="meta" id="fixMeta">Use GPS or enter a manual fix in Settings.</p><div class="fix-actions"><button data-action="gps">Update GPS</button><button class="primary" data-action="send-position">Send position</button></div></section>
+        <section class="panel"><div class="panel-head"><h3>OUTBOX</h3><button class="small ghost" data-action="retry-all">Retry unconfirmed</button></div><div class="queue-list" id="outboxList"></div></section>
+      </div>
+    </div>
+    <div class="role-view" id="baseRole">
+      <div class="field-head"><div><div class="eyebrow">Base camp</div><h2>Operational picture</h2><p>Automatic receipt is separate from operator acknowledgement.</p></div><button class="primary" data-action="announce-base">Announce base</button></div>
+      <div class="base-grid">
+        <section class="panel teams-panel"><div class="panel-head"><h3>TEAMS</h3><span class="eyebrow" id="teamCount">0 HEARD</span></div><div class="team-list" id="teamList"></div></section>
+        <section class="panel map-panel"><div class="map-toolbar"><div><div class="eyebrow">Live coordinate plot</div><strong class="mono" id="mapSummary">No positions received</strong></div><button class="small" data-action="fit-map">Refit</button></div><div class="map-wrap"><canvas id="baseMap" aria-label="Schematic map of received team and incident positions"></canvas><div class="map-caption">NORTH UP · COORDINATE GRID · NO BASEMAP</div></div></section>
+        <section class="panel incidents-panel"><div class="panel-head"><h3>ACTIVE INCIDENTS</h3><span class="eyebrow" id="incidentCount">0 ACTIVE</span></div><div class="incident-list" id="incidentList"></div></section>
+        <section class="panel base-actions-panel"><h3>BASE STATUS</h3><p class="meta" id="baseStatus">Connect and announce base so field nodes can discover a route.</p><div class="route-list" id="baseRoutes"></div></section>
+      </div>
+    </div>
+    <div class="role-view" id="repeaterRole">
+      <div class="repeater-hero"><div class="eyebrow">Automatic relay</div><h2 id="repeaterTitle">REPEATER STANDBY</h2><p>While this page is connected and visible, it forwards base announcements and addressed AX.25 paths. For an unattended hilltop relay, use autonomous firmware instead.</p><div class="stats"><div class="stat"><strong id="rxCount">0</strong><span>FRAMES RECEIVED</span></div><div class="stat"><strong id="txCount">0</strong><span>FRAMES SENT</span></div><div class="stat"><strong id="relayCount">0</strong><span>FRAMES RELAYED</span></div></div></div>
+      <section class="panel"><div class="panel-head"><h3>HEARD ROUTES TO BASE</h3><button data-action="announce-base">Relay latest announcement</button></div><div class="route-list" id="repeaterRoutes"></div></section>
+    </div>
+  </section>
+  <section class="view" id="chatView" hidden>
+    <div class="field-head"><div><div class="eyebrow">Operational text</div><h2 class="page-title">Chat</h2><p>Field messages are received by base and forwarded to the selected team.</p></div></div>
+    <div class="chat-layout"><section class="panel"><div class="chat-messages" id="chatMessages"></div></section><section class="panel"><h3>NEW MESSAGE</h3><div class="chat-compose"><label>Destination<select id="chatDestination"></select></label><div class="row"><input id="chatInput" maxlength="180" placeholder="Short operational message" autocomplete="off"><button class="primary" data-action="send-chat">Send</button></div><p class="help">Keep messages short. Incident reports have priority over chat.</p></div></section></div>
+  </section>
+  <section class="view" id="trafficView" hidden>
+    <div class="field-head"><div><div class="eyebrow">Advanced</div><h2 class="page-title">Traffic monitor</h2><p>Decoded AX.25 application traffic. No FCS is carried on the KISS host link.</p></div><div class="log-controls"><button data-action="export-log">Export log</button><button class="danger" data-action="clear-log">Clear</button></div></div>
+    <section class="panel log-wrap"><table class="log-table"><thead><tr><th>Time</th><th>Dir</th><th>AX.25 route</th><th>Type</th><th>Information</th></tr></thead><tbody id="trafficLog"></tbody></table></section>
+  </section>
+  <section class="view" id="settingsView" hidden>
+    <div class="field-head"><div><div class="eyebrow">One application · three roles</div><h2 class="page-title">Settings</h2><p>Changes are saved in this browser. Reconnect after changing transport settings.</p></div></div>
+    <form id="settingsForm">
+      <div class="settings-grid">
+        <section class="panel settings-section"><h3>STATION & ROLE</h3><label>Operating role<select name="role" id="roleInput"><option value="field">Field rescuer</option><option value="repeater">Opportunistic repeater</option><option value="base">Base camp</option></select></label><div class="two"><label>This station callsign<input name="callsign" id="callsignInput" maxlength="9" required pattern="[A-Za-z0-9\-]{1,9}"></label><label>Base callsign<input name="baseCallsign" maxlength="9" required pattern="[A-Za-z0-9\-]{1,9}"></label></div><label class="check"><input type="checkbox" name="autoRelay">Allow this node to relay packets while open</label><p class="help">Use AX.25-style callsigns, optionally with an SSID such as <span class="mono">ALFA-1</span>. Base defaults to <span class="mono">BASE</span>.</p></section>
+        <section class="panel settings-section"><h3>HOST CONNECTION</h3><label>Transport<select name="transport" id="transportInput"><option value="demo">Demo radio between browser tabs</option><option value="serial">Web Serial — USB KISS</option><option value="ble">Web Bluetooth — BLE KISS</option><option value="websocket">WebSocket — KISS bridge</option></select></label><label>WebSocket bridge URL<input name="websocketUrl" type="url" placeholder="ws://192.168.4.1:8003/"></label><div class="two"><label>Serial baud rate<select name="baudRate"><option>115200</option><option>9600</option><option>38400</option><option>57600</option></select></label><label>ACK timeout (seconds)<input name="ackTimeout" type="number" min="5" max="120" step="1"></label></div><label class="check"><input type="checkbox" name="sendKiss">Send <span class="mono">/kiss</span> after opening serial</label><p class="help"><strong>Raw KISS-TCP cannot be opened by a normal browser.</strong> Use a WebSocket-to-KISS bridge on the modem. BLE uses GATT; Bluetooth Classic SPP is not Web Bluetooth.</p></section>
+        <section class="panel settings-section"><h3>BLE GATT UUIDS</h3><label>Service UUID<input name="bleService" class="mono"></label><label>Write / TX characteristic<input name="bleWrite" class="mono"></label><label>Notify / RX characteristic<input name="bleNotify" class="mono"></label><p class="help">Defaults match the Mobilinkd-style service used by the 1200 firmware. Verify the firmware UUIDs before connecting.</p></section>
+        <section class="panel settings-section"><h3>MANUAL POSITION</h3><div class="two"><label>Latitude<input name="manualLat" type="number" min="-90" max="90" step="any" placeholder="45.4642"></label><label>Longitude<input name="manualLon" type="number" min="-180" max="180" step="any" placeholder="9.1900"></label></div><label>Accuracy in metres<input name="manualAccuracy" type="number" min="0" max="100000" step="1" value="10"></label><button type="button" data-action="apply-manual-fix">Use manual position</button><p class="help">Manual fixes are labelled as manual. GPS requires browser permission and a supported secure context.</p></section>
+      </div>
+      <div class="panel settings-actions" style="margin-top:14px"><button class="primary" type="submit">Save settings</button><button type="button" data-action="wake-lock">Keep screen awake</button><button type="button" class="danger" data-action="reset-data">Clear local operational data</button></div>
+    </form>
+  </section>
+</main>
+<nav class="bottom-nav" aria-label="Application sections"><button class="active" data-view="operate">Operate</button><button data-view="chat">Chat</button><button data-view="traffic">Traffic</button><button data-view="settings">Settings</button></nav>
+<dialog id="incidentDialog"><form id="incidentForm"><div class="dialog-head"><h2 id="incidentTitle">INCIDENT</h2><button type="button" class="small ghost" data-close="incidentDialog">Close</button></div><div class="dialog-body" id="incidentFields"></div><div class="dialog-foot"><button type="button" data-close="incidentDialog">Cancel</button><button class="primary" type="submit">Send to base</button></div></form></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script>
+'use strict';
+
+// ---------- Utilities, settings and persistent operational state ----------
+const $ = (s, root=document) => root.querySelector(s);
+const $$ = (s, root=document) => [...root.querySelectorAll(s)];
+const enc = new TextEncoder(), dec = new TextDecoder();
+const INSTANCE = Math.random().toString(36).slice(2);
+const DEFAULTS = {
+  role:'field', callsign:'ALFA', baseCallsign:'BASE', autoRelay:true,
+  transport:'demo', websocketUrl:'ws://192.168.4.1:8003/', baudRate:'115200',
+  ackTimeout:20, sendKiss:true,
+  bleService:'00000001-ba2a-46c9-ae49-01b0961f68bb',
+  bleWrite:'00000002-ba2a-46c9-ae49-01b0961f68bb',
+  bleNotify:'00000003-ba2a-46c9-ae49-01b0961f68bb',
+  manualLat:'', manualLon:'', manualAccuracy:10
+};
+let settings = {...DEFAULTS};
+try { settings = {...DEFAULTS,...JSON.parse(sessionStorage.getItem('sarLink.settings.v1')||localStorage.getItem('sarLink.settings.v1')||'{}')}; } catch(_) {}
+const blankStore = () => ({events:[],positions:{},chats:[],logs:[],seen:[],outbox:[],routes:[],returnRoutes:{},stats:{rx:0,tx:0,relay:0}});
+const demoStorage = () => settings.transport==='demo'?sessionStorage:localStorage;
+let store = blankStore();
+try { store = {...blankStore(),...JSON.parse(demoStorage().getItem('sarLink.store.v1')||'{}')}; } catch(_) {}
+store.stats = {rx:0,tx:0,relay:0}; // per-session counters
+let currentFix = null, activeTransport = null, connected = false, connecting = false;
+let currentView = 'operate', toastTimer, baseTimer, wakeLock = null, lastBaseFrame = null;
+const timers = new Map();
+const saveSettings = () => { try { sessionStorage.setItem('sarLink.settings.v1',JSON.stringify(settings));if(settings.transport!=='demo')localStorage.setItem('sarLink.settings.v1',JSON.stringify(settings)); } catch(_) {} };
+const saveStore = () => {
+  try {
+    const safeOutbox = store.outbox.map(({timer,...x}) => x);
+    demoStorage().setItem('sarLink.store.v1',JSON.stringify({...store,outbox:safeOutbox,seen:store.seen.slice(-500),logs:store.logs.slice(-300)}));
+  } catch(_) {}
+};
+const escapeHtml = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const timeText = ts => new Date(ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const ageText = ts => {
+  const s=Math.max(0,Math.floor((Date.now()-ts)/1000));
+  if(s<60)return `${s}s ago`; if(s<3600)return `${Math.floor(s/60)}m ago`; return `${Math.floor(s/3600)}h ago`;
+};
+const randomId = () => {
+  const a=new Uint8Array(6); if(globalThis.crypto?.getRandomValues)crypto.getRandomValues(a); else for(let i=0;i<6;i++)a[i]=Math.random()*256;
+  return [...a].map(x=>x.toString(16).padStart(2,'0')).join('');
+};
+const normalizeCall = s => String(s||'').trim().toUpperCase();
+function parseCall(value){
+  const m=normalizeCall(value).match(/^([A-Z0-9]{1,6})(?:-(\d{1,2}))?$/);
+  if(!m)throw new Error('Use 1–6 letters/digits, optionally followed by -0 through -15.');
+  const ssid=Number(m[2]||0); if(ssid>15)throw new Error('AX.25 SSID must be between 0 and 15.');
+  return {call:m[1],ssid};
+}
+const callText = a => `${a.call}${a.ssid?`-${a.ssid}`:''}`;
+const sameCall = (a,b) => {
+  const x=typeof a==='string'?parseCall(a):a, y=typeof b==='string'?parseCall(b):b;
+  return x.call===y.call&&x.ssid===y.ssid;
+};
+function toast(message){
+  const el=$('#toast'); el.textContent=message; el.hidden=false; clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.hidden=true,3600);
+}
+function markSeen(id){ if(!id)return; if(!store.seen.includes(id))store.seen.push(id); if(store.seen.length>700)store.seen=store.seen.slice(-500); }
+function logTraffic(dir,frame,msg,note=''){
+  const via=(frame.via||[]).map(v=>callText(v)+(v.repeated?'*':'')).join(',');
+  store.logs.push({time:Date.now(),dir,route:`${callText(frame.src)} > ${callText(frame.dst)}${via?` via ${via}`:''}`,type:msg?.t||'?',info:note||msg?.body||'',id:msg?.id||''});
+  if(store.logs.length>350)store.logs=store.logs.slice(-300); saveStore(); if(currentView==='traffic')renderTraffic();
+}
+function params(obj){ const p=new URLSearchParams(); for(const [k,v] of Object.entries(obj))if(v!==undefined&&v!==null&&v!=='')p.set(k,String(v)); return p.toString(); }
+function bodyParams(body){ return Object.fromEntries(new URLSearchParams(body)); }
+function makeMsg(t,d,body,id=randomId()){
+  return {t,id,o:normalizeCall(settings.callsign),d:normalizeCall(d),ts:Math.floor(Date.now()/1000),ttl:3,body};
+}
+function encodeMsg(m){ return `SAR1|${m.t}|${m.id}|${m.o}|${m.d}|${m.ts.toString(36)}|${m.ttl}|${m.body||''}`; }
+function decodeMsg(text){
+  if(!text.startsWith('SAR1|'))return null;
+  const fields=[];let rest=text;
+  for(let i=0;i<7;i++){const n=rest.indexOf('|');if(n<0)return null;fields.push(rest.slice(0,n));rest=rest.slice(n+1);}
+  const [v,t,id,o,d,ts,ttl]=fields;
+  if(v!=='SAR1'||!/^SAR1$/.test(v)||!['B','P','E','C','A','O'].includes(t)||!id)return null;
+  const created=parseInt(ts,36); if(!Number.isFinite(created))return null;
+  return {t,id,o,d,ts:created,ttl:Math.max(0,Math.min(7,Number(ttl)||0)),body:rest};
+}
+function msgSummary(m){
+  if(!m)return '';
+  const p=bodyParams(m.body);
+  if(m.t==='A')return `Receipt ACK ${p.ack||''}`;
+  if(m.t==='O')return `Operator: ${p.state||''} ${p.note||''}`;
+  if(m.t==='P')return `Position ${p.lat||'?'}, ${p.lon||'?'}`;
+  if(m.t==='E')return p.s||p.summary||'Incident report';
+  if(m.t==='C')return p.text||'Chat';
+  if(m.t==='B')return 'Base routing announcement';
+  return m.body;
+}
+
+// ---------- AX.25 UI and KISS stream codecs ----------
+function encodeAddress(a,last=false,repeated=false){
+  const out=new Uint8Array(7), call=a.call.padEnd(6,' ');
+  for(let i=0;i<6;i++)out[i]=call.charCodeAt(i)<<1;
+  out[6]=0x60|((a.ssid&15)<<1)|(repeated?0x80:0)|(last?1:0); return out;
+}
+function encodeAx25(frame){
+  const addresses=[frame.dst,frame.src,...(frame.via||[])];
+  if(addresses.length<2||addresses.length>10)throw new Error('AX.25 supports 2 to 10 addresses.');
+  const info=typeof frame.info==='string'?enc.encode(frame.info):frame.info||new Uint8Array();
+  if(info.length>256)throw new Error(`Frame information is ${info.length} bytes; the legacy beta limit is 256.`);
+  const size=addresses.length*7+2+info.length,out=new Uint8Array(size);let n=0;
+  addresses.forEach((a,i)=>{out.set(encodeAddress(a,i===addresses.length-1,!!a.repeated),n);n+=7;});
+  out[n++]=0x03;out[n++]=0xf0;out.set(info,n);return out;
+}
+function decodeAddress(bytes){
+  let call='';for(let i=0;i<6;i++)call+=String.fromCharCode((bytes[i]>>1)&0x7f);
+  return {call:call.trim(),ssid:(bytes[6]>>1)&15,repeated:!!(bytes[6]&0x80)};
+}
+function decodeAx25(data){
+  if(data.length<16)throw new Error('AX.25 frame too short');
+  const addresses=[];let n=0,last=false;
+  while(n+7<=data.length&&addresses.length<10){
+    addresses.push(decodeAddress(data.slice(n,n+7)));last=!!(data[n+6]&1);n+=7;if(last)break;
+  }
+  if(!last||addresses.length<2||n+2>data.length)throw new Error('Invalid AX.25 address field');
+  if(data[n]!==0x03)throw new Error('Only AX.25 UI frames are accepted');
+  const info=dec.decode(data.slice(n+2));
+  return {dst:addresses[0],src:addresses[1],via:addresses.slice(2),control:data[n],pid:data[n+1],info};
+}
+function kissEncode(data){
+  const out=[0xc0,0x00];for(const b of data){if(b===0xc0)out.push(0xdb,0xdc);else if(b===0xdb)out.push(0xdb,0xdd);else out.push(b);}out.push(0xc0);return Uint8Array.from(out);
+}
+class KissDecoder{
+  constructor(onFrame){this.onFrame=onFrame;this.started=false;this.escaped=false;this.buf=[];}
+  feed(chunk){
+    for(const b of chunk){
+      if(b===0xc0){if(this.started&&this.buf.length)this.finish();this.started=true;this.escaped=false;this.buf=[];continue;}
+      if(!this.started)continue;
+      if(this.escaped){this.buf.push(b===0xdc?0xc0:b===0xdd?0xdb:b);this.escaped=false;}
+      else if(b===0xdb)this.escaped=true;else this.buf.push(b);
+      if(this.buf.length>2048){this.started=false;this.buf=[];this.escaped=false;}
+    }
+  }
+  finish(){const b=this.buf.shift();if((b&0x0f)===0)this.onFrame(Uint8Array.from(this.buf));}
+}
+const kissDecoder=new KissDecoder(data=>{
+  try{const frame=decodeAx25(data);store.stats.rx++;handleAx25(frame);}catch(err){console.warn('RX frame rejected:',err.message);}
+});
+
+// ---------- Routing, transmit queue and message construction ----------
+const isBase = () => settings.role==='base';
+const allowsRelay = () => settings.role==='repeater'||(settings.role==='field'&&settings.autoRelay);
+const myAddress = () => parseCall(settings.callsign);
+const baseAddress = () => parseCall(settings.baseCallsign);
+function routeKey(via){return via.map(callText).join('>')||'DIRECT';}
+function rememberBaseRoute(frame){
+  if(settings.role==='base')return;
+  const via=frame.via.slice().reverse().map(v=>({call:v.call,ssid:v.ssid}));
+  const key=routeKey(via),old=store.routes.find(r=>r.key===key);
+  const route={key,via,hops:via.length,lastHeard:Date.now(),confirmed:old?.confirmed||0};
+  store.routes=store.routes.filter(r=>r.key!==key);store.routes.push(route);store.routes.sort((a,b)=>b.lastHeard-a.lastHeard);store.routes=store.routes.slice(0,12);saveStore();
+}
+function chooseRoute(excludeKey=''){
+  const now=Date.now(),fresh=store.routes.filter(r=>now-r.lastHeard<180000&&r.key!==excludeKey);
+  if(!fresh.length)return {key:'DIRECT',via:[],hops:0,lastHeard:0,confirmed:0};
+  const current=fresh.find(r=>r.key===settings._currentRoute);
+  if(current&&now-current.lastHeard<120000)return current;
+  return fresh.sort((a,b)=>(Number(b.confirmed>now-180000)-Number(a.confirmed>now-180000))||(a.hops-b.hops)||(b.lastHeard-a.lastHeard))[0];
+}
+function rememberReturnRoute(origin,frame){
+  if(!isBase())return;
+  store.returnRoutes[origin]=frame.via.slice().reverse().map(v=>({call:v.call,ssid:v.ssid}));saveStore();
+}
+function routeTo(origin){return (store.returnRoutes[origin]||[]).map(v=>({...v,repeated:false}));}
+async function transmitFrame(frame,note=''){
+  if(!connected||!activeTransport)throw new Error('Not connected');
+  const wire=kissEncode(encodeAx25(frame));await activeTransport.write(wire);store.stats.tx++;
+  let msg=null;try{msg=decodeMsg(frame.info);}catch(_){}
+  logTraffic(note||'TX',frame,msg);renderStats();
+}
+async function sendApp(m,{dst=m.d,via=[]}={}){
+  const frame={src:myAddress(),dst:parseCall(dst),via:via.map(v=>({...v,repeated:false})),info:encodeMsg(m)};
+  await transmitFrame(frame);
+}
+function queueMessage(m,{replacePosition=false}={}){
+  if(replacePosition){
+    const old=store.outbox.filter(x=>x.msg.t==='P'&&x.state!=='received');old.forEach(x=>{if(timers.has(x.msg.id)){clearTimeout(timers.get(x.msg.id));timers.delete(x.msg.id);}});
+    store.outbox=store.outbox.filter(x=>!(x.msg.t==='P'&&x.state!=='received'));
+  }
+  const existing=store.outbox.find(x=>x.msg.id===m.id);
+  if(!existing)store.outbox.push({msg:m,state:'queued',attempts:0,created:Date.now(),summary:msgSummary(m)});
+  saveStore();renderOutbox();attemptSend(m.id);
+}
+async function attemptSend(id){
+  const item=store.outbox.find(x=>x.msg.id===id);if(!item||item.state==='received')return;
+  if(!connected){item.state='queued';saveStore();renderOutbox();return;}
+  if(timers.has(id)){clearTimeout(timers.get(id));timers.delete(id);}
+  let route=chooseRoute(item.attempts?item.lastRoute:'');item.lastRoute=route.key;settings._currentRoute=route.key;
+  try{
+    await sendApp(item.msg,{dst:settings.baseCallsign,via:route.via});
+    item.state='waiting';item.attempts++;item.lastSent=Date.now();saveStore();renderAll();
+    const timeout=settings.transport==='demo'?4500:Math.max(5,Number(settings.ackTimeout)||20)*1000;
+    timers.set(id,setTimeout(()=>{
+      timers.delete(id);const x=store.outbox.find(y=>y.msg.id===id);if(!x||x.state==='received')return;
+      if(x.attempts<3){x.state='queued';attemptSend(id);}else{x.state='unconfirmed';saveStore();renderAll();toast('No base ACK. Delivery is unconfirmed; the report remains in the outbox.');}
+    },timeout));
+  }catch(err){item.state='queued';saveStore();renderOutbox();toast(err.message);}
+}
+function acknowledgeOutgoing(originalId){
+  const item=store.outbox.find(x=>x.msg.id===originalId);if(!item)return;
+  if(timers.has(originalId)){clearTimeout(timers.get(originalId));timers.delete(originalId);}
+  item.state='received';item.ackAt=Date.now();
+  const route=store.routes.find(r=>r.key===item.lastRoute);if(route)route.confirmed=Date.now();saveStore();renderAll();
+}
+function fixFields(){
+  if(!currentFix)return {};
+  return {lat:currentFix.lat.toFixed(6),lon:currentFix.lon.toFixed(6),acc:Math.round(currentFix.accuracy||0),fixts:Math.floor(currentFix.timestamp/1000).toString(36),src:currentFix.manual?'manual':'gps'};
+}
+function sendPosition(){
+  if(!currentFix){toast('No position. Update GPS or set a manual fix first.');return;}
+  queueMessage(makeMsg('P',settings.baseCallsign,params(fixFields())),{replacePosition:true});toast('Position queued for base.');
+}
+function sendEvent(kind,summary,priority='ROUTINE',extra={}){
+  const f=fixFields();
+  const body=params({k:kind,p:priority,lat:f.lat,lon:f.lon,acc:f.acc,ft:f.fixts,src:f.src,...extra,s:summary});
+  const m=makeMsg('E',settings.baseCallsign,body);
+  if(enc.encode(encodeMsg(m)).length>256){toast('Report is too long for one legacy AX.25 frame. Shorten the optional note.');return false;}
+  queueMessage(m);
+  store.events.unshift({id:m.id,origin:m.o,created:Date.now(),kind,summary,priority,state:'SENT',fix:currentFix?{...currentFix}:null,mine:true});
+  saveStore();renderAll();toast('Report queued. Waiting for base receipt.');return true;
+}
+function sendAck(original){
+  if(!isBase())return;
+  const m=makeMsg('A',original.o,params({ack:original.id}));
+  sendApp(m,{dst:original.o,via:routeTo(original.o)}).catch(err=>toast(`ACK failed: ${err.message}`));
+}
+
+// ---------- Incoming traffic and controlled relaying ----------
+function storeChat(m,mine=false){
+  if(store.chats.some(x=>x.id===m.id&&x.mine===mine))return;
+  const p=bodyParams(m.body);store.chats.push({id:m.id,origin:m.o,target:m.d,text:p.text||'',time:m.ts*1000,mine,state:mine?'sent':'received'});
+  store.chats=store.chats.slice(-250);saveStore();renderChat();
+}
+function receiveEvent(m){
+  if(!isBase())return;
+  const p=bodyParams(m.body);
+  if(!store.events.some(e=>e.id===m.id)){
+    const fix=p.lat&&p.lon?{lat:Number(p.lat),lon:Number(p.lon),accuracy:Number(p.acc)||0,timestamp:parseInt(p.ft||p.fixts,36)*1000||m.ts*1000,manual:p.src==='manual'}:null;
+    store.events.unshift({id:m.id,origin:m.o,created:m.ts*1000,received:Date.now(),kind:p.k||p.kind||'EVENT',summary:p.s||p.summary||'Incident report',priority:p.p||p.priority||'ROUTINE',state:'NEW',fix,mine:false});
+    store.events=store.events.slice(0,150);
+  }
+  saveStore();sendAck(m);renderAll();
+}
+function forwardChatFromBase(m){
+  if(m.d===normalizeCall(settings.baseCallsign)||sameCall(m.d,myAddress()))return;
+  const forwarded={...m,ttl:Math.max(0,m.ttl-1)};
+  sendApp(forwarded,{dst:m.d,via:routeTo(m.d)}).catch(err=>toast(`Chat forward failed: ${err.message}`));
+}
+async function relayDigipeater(frame,msg){
+  frame.via.find(v=>!v.repeated&&sameCall(v,myAddress())).repeated=true;
+  store.stats.relay++;renderStats();
+  await new Promise(r=>setTimeout(r,150+Math.random()*550));
+  if(connected)await transmitFrame(frame,'RELAY');
+}
+async function forwardBaseAnnouncement(frame,msg,manual=false){
+  if(!allowsRelay()||msg.ttl<=0||frame.via.length>=7)return;
+  if(frame.via.some(v=>sameCall(v,myAddress())))return;
+  const forwarded={...frame,via:[...frame.via.map(v=>({...v,repeated:true})),{...myAddress(),repeated:true}]};
+  const next={...msg,ttl:msg.ttl-1};forwarded.info=encodeMsg(next);
+  if(!manual)await new Promise(r=>setTimeout(r,350+Math.random()*1600));
+  if(!connected)return;
+  store.stats.relay++;await transmitFrame(forwarded,'RELAY');renderStats();
+}
+function handleAx25(frame){
+  const msg=decodeMsg(frame.info);if(!msg){logTraffic('RX',frame,null,'Non-SAR UI frame');return;}
+  logTraffic('RX',frame,msg);
+  if(msg.o===normalizeCall(settings.callsign))return;
+  if(msg.t==='B'){
+    if(!isBase()){
+      rememberBaseRoute(frame);lastBaseFrame=frame;
+      const duplicate=store.seen.includes(msg.id);
+      if(!duplicate&&allowsRelay()){markSeen(msg.id);forwardBaseAnnouncement(frame,msg).catch(err=>console.warn(err));}
+      saveStore();renderRoutes();
+    }
+    return;
+  }
+  const hop=frame.via.find(v=>!v.repeated);
+  if(hop&&sameCall(hop,myAddress())&&allowsRelay()){
+    if(!store.seen.includes(msg.id)){markSeen(msg.id);relayDigipeater(frame,msg).catch(err=>console.warn('Relay failed',err));}
+    return;
+  }
+  let destined=false;try{destined=sameCall(frame.dst,myAddress())||frame.dst.call==='CQ';}catch(_){}
+  if(!destined||hop)return;
+  if(isBase())rememberReturnRoute(msg.o,frame);
+  if(store.seen.includes(msg.id)){
+    if(isBase()&&['P','E','C'].includes(msg.t))sendAck(msg);
+    return;
+  }
+  markSeen(msg.id);
+  if(msg.t==='A'){
+    const p=bodyParams(msg.body);if(p.ack)acknowledgeOutgoing(p.ack);
+  }else if(msg.t==='O'){
+    const p=bodyParams(msg.body),event=store.events.find(e=>e.id===p.ack);
+    if(event){event.state=p.state||'ACKNOWLEDGED';event.operatorNote=p.note||'';saveStore();renderIncidents();}
+    const item=store.outbox.find(x=>x.msg.id===p.ack);if(item){item.operatorState=p.state;saveStore();renderOutbox();}
+    toast(`Base operator: ${p.state||'updated'}`);
+  }else if(msg.t==='P'&&isBase()){
+    const p=bodyParams(msg.body),lat=Number(p.lat),lon=Number(p.lon);
+    if(Number.isFinite(lat)&&Number.isFinite(lon)){
+      store.positions[msg.o]={origin:msg.o,lat,lon,accuracy:Number(p.acc)||0,timestamp:parseInt(p.fixts,36)*1000||mTime(msg),received:Date.now(),manual:p.src==='manual'};
+      saveStore();renderBase();
+    }
+    sendAck(msg);
+  }else if(msg.t==='E'){
+    receiveEvent(msg);
+  }else if(msg.t==='C'){
+    storeChat(msg,false);
+    if(isBase()){sendAck(msg);forwardChatFromBase(msg);}
+  }
+  saveStore();
+}
+const mTime = m => m.ts*1000;
+
+// ---------- Browser host transports ----------
+function updateConnectionUI(){
+  $('#connectButton').textContent=connected?'Disconnect':connecting?'Connecting…':'Connect';
+  $('#connectButton').disabled=connecting;
+  $('#headerConnection').textContent=connected?`${settings.transport==='demo'?'Demo radio':settings.transport==='websocket'?'WebSocket KISS':settings.transport==='ble'?'BLE KISS':'Serial KISS'} connected`:connecting?'Opening connection…':'Not connected';
+  $('#connectionLed').className=`led${connected?' on':connecting?' bad':''}`;
+  $('#demoNotice').hidden=!(connected&&settings.transport==='demo');
+  $('#baseStatus').textContent=connected?'Base announcements carry a sequence and hop limit. Incoming reports teach base the reverse route to each team.':'Connect and announce base so field nodes can discover a route.';
+  $('#repeaterTitle').textContent=connected?'REPEATER ACTIVE':'REPEATER STANDBY';
+  store.outbox.forEach(x=>{if(!connected&&x.state==='waiting')x.state='queued';});renderOutbox();
+}
+async function disconnect(){
+  const t=activeTransport;activeTransport=null;connected=false;
+  if(baseTimer){clearInterval(baseTimer);baseTimer=null;}
+  timers.forEach(clearTimeout);timers.clear();
+  try{if(t)await t.close();}catch(err){console.warn(err);}
+  updateConnectionUI();saveStore();
+}
+function afterConnect(transport){
+  activeTransport=transport;connected=true;connecting=false;updateConnectionUI();
+  store.outbox.filter(x=>x.state!=='received').forEach(x=>{if(x.attempts<3)attemptSend(x.msg.id);});
+  if(isBase()){
+    setTimeout(()=>announceBase().catch(err=>toast(err.message)),400);
+    baseTimer=setInterval(()=>{if(connected)announceBase().catch(err=>console.warn(err));},60000);
+  }
+}
+async function connect(){
+  if(connected){await disconnect();return;}
+  if(connecting)return;connecting=true;updateConnectionUI();
+  try{
+    parseCall(settings.callsign);parseCall(settings.baseCallsign);
+    if(settings.transport==='demo'){
+      if(!('BroadcastChannel'in globalThis))throw new Error('BroadcastChannel is unavailable in this browser.');
+      const channel=new BroadcastChannel('sar-packet-link-demo-v1');
+      channel.onmessage=e=>{if(e.data?.from===INSTANCE)return;if(e.data?.wire)kissDecoder.feed(Uint8Array.from(e.data.wire));};
+      afterConnect({write:async bytes=>channel.postMessage({from:INSTANCE,wire:Array.from(bytes)}),close:async()=>channel.close()});
+    }else if(settings.transport==='serial')await connectSerial();
+    else if(settings.transport==='ble')await connectBle();
+    else if(settings.transport==='websocket')await connectWebSocket();
+    toast(settings.transport==='demo'?'Demo radio connected. Open a second tab for another station.':'KISS host connection open.');
+  }catch(err){connecting=false;connected=false;activeTransport=null;updateConnectionUI();toast(err.message||String(err));console.error(err);}
+}
+async function connectSerial(){
+  if(!navigator.serial)throw new Error('Web Serial is unavailable. Use a supported Chromium desktop browser or the native wrapper.');
+  const port=await navigator.serial.requestPort();await port.open({baudRate:Number(settings.baudRate)||115200});
+  const reader=port.readable.getReader(),writer=port.writable.getWriter();let closing=false;
+  const readLoop=(async()=>{try{while(true){const {value,done}=await reader.read();if(done)break;if(value)kissDecoder.feed(value);}}catch(err){if(!closing)console.warn('Serial read:',err);}finally{reader.releaseLock();}})();
+  afterConnect({write:async bytes=>writer.write(bytes),close:async()=>{closing=true;try{await reader.cancel();}catch(_){}try{writer.releaseLock();}catch(_){}try{await port.close();}catch(_){}await readLoop;}});
+  if(settings.sendKiss)await writer.write(enc.encode('/kiss\n'));
+}
+async function connectBle(){
+  if(!navigator.bluetooth)throw new Error('Web Bluetooth is unavailable in this browser.');
+  const service=settings.bleService.trim();
+  const device=await navigator.bluetooth.requestDevice({filters:[{services:[service]}],optionalServices:[service]});
+  const server=await device.gatt.connect(),svc=await server.getPrimaryService(service);
+  const writeChar=await svc.getCharacteristic(settings.bleWrite.trim()),notifyChar=await svc.getCharacteristic(settings.bleNotify.trim());
+  notifyChar.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;kissDecoder.feed(new Uint8Array(v.buffer,v.byteOffset,v.byteLength));});
+  await notifyChar.startNotifications();
+  device.addEventListener('gattserverdisconnected',()=>{if(connected&&settings.transport==='ble')disconnect();});
+  afterConnect({
+    write:async bytes=>{for(let i=0;i<bytes.length;i+=20){const chunk=bytes.slice(i,i+20);if(writeChar.writeValueWithoutResponse)await writeChar.writeValueWithoutResponse(chunk);else await writeChar.writeValue(chunk);}},
+    close:async()=>{try{await notifyChar.stopNotifications();}catch(_){}if(device.gatt.connected)device.gatt.disconnect();}
+  });
+}
+function connectWebSocket(){
+  return new Promise((resolve,reject)=>{
+    let opened=false;const ws=new WebSocket(settings.websocketUrl.trim());ws.binaryType='arraybuffer';
+    const timeout=setTimeout(()=>{if(!opened){ws.close();reject(new Error('WebSocket connection timed out.'));}},8000);
+    ws.onopen=()=>{opened=true;clearTimeout(timeout);afterConnect({write:async bytes=>ws.send(bytes),close:async()=>ws.close()});resolve();};
+    ws.onmessage=e=>{if(e.data instanceof ArrayBuffer)kissDecoder.feed(new Uint8Array(e.data));else if(e.data instanceof Blob)e.data.arrayBuffer().then(b=>kissDecoder.feed(new Uint8Array(b)));};
+    ws.onerror=()=>{if(!opened){clearTimeout(timeout);reject(new Error('WebSocket connection failed. Check the bridge URL and browser mixed-content policy.'));}};
+    ws.onclose=()=>{if(opened&&connected&&settings.transport==='websocket')disconnect();};
+  });
+}
+async function announceBase(){
+  if(!isBase()){
+    if(lastBaseFrame){const m=decodeMsg(lastBaseFrame.info);if(m)await forwardBaseAnnouncement(lastBaseFrame,m,true);return;}
+    throw new Error('No base announcement has been heard yet.');
+  }
+  if(!connected)throw new Error('Connect base before announcing.');
+  const m=makeMsg('B','CQ','role=base');const frame={src:myAddress(),dst:parseCall('CQ'),via:[],info:encodeMsg(m)};
+  lastBaseFrame=frame;markSeen(m.id);await transmitFrame(frame);
+}
+
+// ---------- Outgoing chat and base operator actions ----------
+function sendChat(){
+  const input=$('#chatInput'),text=input.value.trim(),target=$('#chatDestination').value;
+  if(!text)return;
+  if(settings.role==='repeater'){toast('Chat is available in Field or Base role.');return;}
+  const m=makeMsg('C',target,params({text}));
+  if(isBase()){
+    storeChat(m,true);sendApp(m,{dst:target,via:routeTo(target)}).then(()=>{input.value='';}).catch(err=>toast(err.message));
+  }else{
+    storeChat(m,true);queueMessage(m);input.value='';
+  }
+}
+function updateIncident(id,state){
+  if(!isBase())return;
+  const event=store.events.find(e=>e.id===id);if(!event)return;
+  event.state=state;event.operatorTime=Date.now();saveStore();renderIncidents();
+  const origin=event.origin,m=makeMsg('O',origin,params({ack:id,state}));
+  sendApp(m,{dst:origin,via:routeTo(origin)}).catch(err=>toast(`Operator update failed: ${err.message}`));
+}
+
+// ---------- Role screens and operational rendering ----------
+function renderOutbox(){
+  const list=$('#outboxList');if(!store.outbox.length){list.innerHTML='<div class="empty">No reports sent yet. Urgent reports wait here until base acknowledges receipt.</div>';return;}
+  list.innerHTML=store.outbox.slice().reverse().slice(0,8).map(x=>{
+    const state=x.state==='received'?'BASE RECEIVED':x.state==='unconfirmed'?'UNCONFIRMED':x.state==='waiting'?`WAITING · TRY ${x.attempts}/3`:'QUEUED';
+    const cls=x.state==='received'?'ok':x.state==='unconfirmed'?'bad':'wait';
+    return `<div class="queue-item"><div><p>${escapeHtml(x.summary)}</p><small class="meta">${timeText(x.created)}${x.operatorState?` · Operator: ${escapeHtml(x.operatorState)}`:''}</small></div><span class="state ${cls}">${state}</span></div>`;
+  }).join('');
+}
+function renderFix(){
+  $('#fixLat').textContent=currentFix?currentFix.lat.toFixed(6):'—';$('#fixLon').textContent=currentFix?currentFix.lon.toFixed(6):'—';
+  $('#fixAge').textContent=currentFix?ageText(currentFix.timestamp).toUpperCase():'NO FIX';
+  $('#fixMeta').textContent=currentFix?`${currentFix.manual?'Manual':'GPS'} fix · ±${Math.round(currentFix.accuracy||0)} m · ${new Date(currentFix.timestamp).toLocaleString()}`:'Use GPS or enter a manual fix in Settings.';
+}
+function renderRoutes(){
+  const routes=store.routes.slice().sort((a,b)=>a.hops-b.hops||b.lastHeard-a.lastHeard);
+  const html=routes.length?routes.map(r=>`<div class="route-row"><strong class="mono">${escapeHtml(r.key)}</strong><p class="meta">${r.hops} relay hop${r.hops===1?'':'s'} · heard ${ageText(r.lastHeard)}${r.confirmed?` · confirmed ${ageText(r.confirmed)}`:''}</p></div>`).join(''):'<div class="empty">No base announcements heard. Direct transmission will still be attempted.</div>';
+  $('#repeaterRoutes').innerHTML=html;
+  const best=chooseRoute(),fresh=best.lastHeard&&Date.now()-best.lastHeard<180000;
+  $('#routeBadge').textContent=fresh?`${best.key==='DIRECT'?'DIRECT':'VIA '+best.key}${best.confirmed?' · CONFIRMED':''}`:'NO CONFIRMED ROUTE';
+  $('#routeBadge').className=`route-badge ${fresh?'ok':'bad'}`;
+}
+function renderStats(){
+  $('#rxCount').textContent=store.stats.rx;$('#txCount').textContent=store.stats.tx;$('#relayCount').textContent=store.stats.relay;
+}
+function renderBase(){
+  const teams=Object.values(store.positions).sort((a,b)=>b.received-a.received);
+  $('#teamCount').textContent=`${teams.length} HEARD`;
+  $('#teamList').innerHTML=teams.length?teams.map(p=>`<div class="team-row"><strong>${escapeHtml(p.origin)}</strong><span class="state ${Date.now()-p.received<180000?'ok':'wait'}">${ageText(p.received)}</span><span class="coords mono">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ±${Math.round(p.accuracy)} m${p.manual?' · MANUAL':''}</span></div>`).join(''):'<div class="empty">No team positions received.</div>';
+  $('#mapSummary').textContent=teams.length?`${teams.length} team${teams.length===1?'':'s'} plotted`:'No positions received';
+  const routes=Object.entries(store.returnRoutes);
+  $('#baseRoutes').innerHTML=routes.length?`<div style="height:10px"></div><h3>RETURN ROUTES</h3>`+routes.map(([call,via])=>`<div class="route-row"><strong class="mono">${escapeHtml(call)}</strong><p class="meta">${via.length?`via ${via.map(callText).join(' → ')}`:'Direct'}</p></div>`).join(''):'';
+  renderIncidents();drawMap();renderChatDestinations();
+}
+function renderIncidents(){
+  const active=store.events.filter(e=>e.state!=='RESOLVED'&&!e.mine);
+  $('#incidentCount').textContent=`${active.length} ACTIVE`;
+  $('#incidentList').innerHTML=active.length?active.map(e=>`<article class="incident ${e.priority==='IMMEDIATE'?'critical':e.priority==='ROUTINE'?'routine':''}"><div class="eyebrow">${escapeHtml(e.priority)} · ${escapeHtml(e.origin)} · ${timeText(e.created)}</div><h4>${escapeHtml(e.summary)}</h4><p>${e.fix?`${e.fix.lat.toFixed(5)}, ${e.fix.lon.toFixed(5)} · fix ${ageText(e.fix.timestamp)}`:'No position attached'} · State: ${escapeHtml(e.state)}</p><div class="incident-actions"><button class="small" data-event="${e.id}" data-state="ACKNOWLEDGED">Acknowledge</button><button class="small" data-event="${e.id}" data-state="RESPONSE ORGANISING">Respond</button><button class="small" data-event="${e.id}" data-state="RESOLVED">Resolve</button></div></article>`).join(''):'<div class="empty">No active incidents. Automatic receipt ACKs do not clear this list.</div>';
+}
+function renderChatDestinations(){
+  const select=$('#chatDestination'),old=select.value;
+  const values=isBase()?Object.keys(store.positions):[settings.baseCallsign,...Object.keys(store.positions).filter(x=>x!==normalizeCall(settings.callsign))];
+  const unique=[...new Set(values.map(normalizeCall))];
+  select.innerHTML=unique.map(x=>`<option value="${escapeHtml(x)}">${x===normalizeCall(settings.baseCallsign)?'Base camp':escapeHtml(x)}</option>`).join('');
+  if(unique.includes(old))select.value=old;
+}
+function renderChat(){
+  renderChatDestinations();
+  const mine=normalizeCall(settings.callsign);
+  const messages=store.chats.filter(m=>isBase()||m.mine||m.target===mine||m.origin===mine).slice(-100);
+  $('#chatMessages').innerHTML=messages.length?messages.map(m=>`<div class="chat-msg ${m.mine?'mine':''}"><small>${escapeHtml(m.origin)} → ${escapeHtml(m.target)} · ${timeText(m.time)}</small><p>${escapeHtml(m.text)}</p></div>`).join(''):'<div class="empty">No chat messages. Use preset reports for structured operational incidents.</div>';
+  const box=$('#chatMessages');box.scrollTop=box.scrollHeight;
+}
+function renderTraffic(){
+  $('#trafficLog').innerHTML=store.logs.slice().reverse().map(l=>`<tr><td>${timeText(l.time)}</td><td class="${l.dir==='RELAY'?'relay':l.dir==='RX'?'rx':'tx'}">${l.dir}</td><td>${escapeHtml(l.route)}</td><td>${escapeHtml(l.type)}</td><td>${escapeHtml(l.info).slice(0,240)}</td></tr>`).join('')||'<tr><td colspan="5">No traffic decoded yet.</td></tr>';
+}
+function drawMap(){
+  const canvas=$('#baseMap');if(!canvas)return;
+  const rect=canvas.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1),w=Math.max(1,Math.round(rect.width*dpr)),h=Math.max(1,Math.round(rect.height*dpr));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);const W=rect.width,H=rect.height;
+  ctx.fillStyle='#070d18';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#1a2540';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=44){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=44){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+  const points=[...Object.values(store.positions).map(p=>({...p,type:'team'})),...store.events.filter(e=>e.fix&&e.state!=='RESOLVED'&&!e.mine).map(e=>({...e.fix,origin:e.origin,type:'incident',priority:e.priority,id:e.id}))];
+  if(!points.length){ctx.fillStyle='#9aa9bc';ctx.font='13px ui-monospace, monospace';ctx.textAlign='center';ctx.fillText('WAITING FOR POSITION REPORTS',W/2,H/2);return;}
+  let minLat=Math.min(...points.map(p=>p.lat)),maxLat=Math.max(...points.map(p=>p.lat)),minLon=Math.min(...points.map(p=>p.lon)),maxLon=Math.max(...points.map(p=>p.lon));
+  const latPad=Math.max(.0005,(maxLat-minLat)*.18),lonPad=Math.max(.0005,(maxLon-minLon)*.18);minLat-=latPad;maxLat+=latPad;minLon-=lonPad;maxLon+=lonPad;
+  const pad=48,x=p=>pad+(p.lon-minLon)/(maxLon-minLon)*(W-pad*2),y=p=>H-pad-(p.lat-minLat)/(maxLat-minLat)*(H-pad*2);
+  ctx.fillStyle='#9aa9bc';ctx.font='11px ui-monospace, monospace';ctx.textAlign='left';ctx.fillText(`${maxLat.toFixed(4)} N`,8,17);ctx.fillText(`${minLon.toFixed(4)} E`,8,H-8);
+  for(const p of points){
+    const X=x(p),Y=y(p),incident=p.type==='incident';ctx.beginPath();ctx.arc(X,Y,incident?9:7,0,Math.PI*2);
+    ctx.fillStyle=incident?(p.priority==='IMMEDIATE'?'#f87171':'#fbbf24'):'#22d3ee';ctx.fill();ctx.strokeStyle='#050810';ctx.lineWidth=3;ctx.stroke();
+    if(incident){ctx.strokeStyle='#f8717188';ctx.lineWidth=1;ctx.beginPath();ctx.arc(X,Y,17,0,Math.PI*2);ctx.stroke();}
+    ctx.fillStyle='#e7edf5';ctx.font='bold 12px ui-monospace, monospace';ctx.textAlign='left';ctx.fillText(`${p.origin}${incident?' / INCIDENT':''}`,X+13,Y-9);
+    ctx.fillStyle='#9aa9bc';ctx.font='10px ui-monospace, monospace';ctx.fillText(`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`,X+13,Y+6);
+  }
+}
+function renderRole(){
+  $$('.role-view').forEach(x=>x.classList.remove('active'));$(`#${settings.role}Role`).classList.add('active');
+  $('#headerRole').textContent=settings.role==='field'?`${settings.callsign} · Field`:settings.role==='base'?`${settings.callsign} · Base`:`${settings.callsign} · Repeater`;
+  renderRoutes();renderBase();renderStats();renderOutbox();renderFix();
+}
+function renderAll(){renderRole();renderChat();if(currentView==='traffic')renderTraffic();}
+function switchView(view){
+  currentView=view;$$('.view').forEach(x=>x.hidden=true);$(`#${view}View`).hidden=false;
+  $$('.bottom-nav [data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  if(view==='traffic')renderTraffic();if(view==='operate')setTimeout(drawMap,30);if(view==='settings')fillSettings();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ---------- Preset incident workflow ----------
+const incidentDefs={
+  found:{title:'PERSON FOUND',fields:[['count','People found',['1','2','3','4+']],['condition','Condition',['Apparently uninjured','Injured','Unresponsive']],['mobility','Mobility',['Can walk','Needs assistance','Cannot move']],['extraction','Extraction',['Not required','Required','Required urgently']]],build:v=>{const priority=v.extraction==='Required urgently'||v.condition==='Unresponsive'?'IMMEDIATE':v.condition==='Injured'||v.mobility!=='Can walk'?'URGENT':'ROUTINE';return{summary:`${v.count} person(s) found; ${v.condition.toLowerCase()}; ${v.mobility.toLowerCase()}; extraction ${v.extraction.toLowerCase()}.`,priority};}},
+  medical:{title:'MEDICAL',fields:[['count','Patients',['1','2','3','4+']],['severity','Severity',['Stable','Urgent','Life-threatening']],['condition','Main condition',['Severe bleeding','Breathing difficulty','Unconscious','Trauma','Burns','Hypothermia','Other']],['response','Required response',['Medical team','Medical team and stretcher','Extraction team','Ambulance at access point']]],build:v=>({summary:`Medical: ${v.count} patient(s), ${v.severity.toLowerCase()}; ${v.condition.toLowerCase()}; ${v.response.toLowerCase()} requested.`,priority:v.severity==='Life-threatening'?'IMMEDIATE':v.severity==='Urgent'?'URGENT':'ROUTINE'})},
+  fire:{title:'FIRE',fields:[['type','Fire type',['Wildland','Structure','Vehicle','Other']],['behaviour','Situation',['Smoke only','Contained','Spreading']],['risk','People at risk',['No','Yes','Unknown']],['response','Required response',['Fire crew','Fire crew and evacuation','Water or equipment']]],build:v=>({summary:`${v.type} fire; ${v.behaviour.toLowerCase()}; people at risk: ${v.risk.toLowerCase()}; ${v.response.toLowerCase()} requested.`,priority:v.risk==='Yes'?'IMMEDIATE':v.behaviour==='Spreading'||v.risk==='Unknown'?'URGENT':'ROUTINE'})},
+  assistance:{title:'ASSISTANCE',fields:[['need','Assistance needed',['Extraction','Stretcher / carrying','Rope / height assistance','Equipment','Water / food','Additional personnel','Other']],['urgency','Urgency',['Routine','Urgent','Immediate']]],build:v=>({summary:`Assistance: ${v.need.toLowerCase()} requested; urgency ${v.urgency.toLowerCase()}.`,priority:v.urgency==='Immediate'?'IMMEDIATE':v.urgency.toUpperCase()})}
+};
+let activeIncident=null;
+function openIncident(kind){
+  if(settings.role!=='field')return;
+  activeIncident=kind;const d=incidentDefs[kind];$('#incidentTitle').textContent=d.title;
+  $('#incidentFields').innerHTML=d.fields.map(([name,label,opts])=>`<label>${label}<select name="${name}" required>${opts.map(x=>`<option>${escapeHtml(x)}</option>`).join('')}</select></label>`).join('')+`<label>Optional short note<textarea name="note" maxlength="80" placeholder="Access, hazards, landmark…"></textarea></label><p class="help">Current position: <strong>${currentFix?`${currentFix.lat.toFixed(5)}, ${currentFix.lon.toFixed(5)}`:'NO FIX — report will say position unavailable'}</strong></p>`;
+  $('#incidentDialog').showModal();
+}
+function submitIncident(event){
+  event.preventDefault();if(!activeIncident)return;
+  const values=Object.fromEntries(new FormData(event.target)),note=values.note?.trim();delete values.note;
+  const result=incidentDefs[activeIncident].build(values);if(note)result.summary+=` Note: ${note}`;
+  if(sendEvent(activeIncident.toUpperCase(),result.summary,result.priority)){
+    $('#incidentDialog').close();event.target.reset();activeIncident=null;
+  }
+}
+
+// ---------- Position, settings and utility actions ----------
+function updateGps(){
+  if(!navigator.geolocation){toast('Geolocation is unavailable in this browser.');return;}
+  toast('Requesting GPS position…');
+  navigator.geolocation.getCurrentPosition(pos=>{
+    currentFix={lat:pos.coords.latitude,lon:pos.coords.longitude,accuracy:pos.coords.accuracy,timestamp:pos.timestamp||Date.now(),manual:false};renderFix();toast('GPS fix updated.');
+  },err=>toast(`GPS failed: ${err.message}`),{enableHighAccuracy:true,timeout:12000,maximumAge:15000});
+}
+function applyManualFix(){
+  const lat=Number($('[name=manualLat]').value),lon=Number($('[name=manualLon]').value),accuracy=Number($('[name=manualAccuracy]').value)||10;
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){toast('Enter a valid manual latitude and longitude.');return;}
+  currentFix={lat,lon,accuracy,timestamp:Date.now(),manual:true};renderFix();toast('Manual position selected.');
+}
+async function toggleWakeLock(){
+  try{
+    if(wakeLock){await wakeLock.release();wakeLock=null;toast('Screen wake lock released.');return;}
+    if(!navigator.wakeLock)throw new Error('Wake Lock is unavailable.');wakeLock=await navigator.wakeLock.request('screen');toast('Screen will stay awake while this page is visible.');
+    wakeLock.addEventListener('release',()=>wakeLock=null);
+  }catch(err){toast(err.message);}
+}
+function fillSettings(){
+  const form=$('#settingsForm');for(const [key,value] of Object.entries(settings)){const el=form.elements[key];if(!el)continue;if(el.type==='checkbox')el.checked=!!value;else el.value=value??'';}
+}
+async function saveSettingsForm(event){
+  event.preventDefault();const data=new FormData(event.target),oldRole=settings.role;
+  try{
+    const next={...settings};for(const [key,value] of data.entries())next[key]=value;
+    next.autoRelay=event.target.elements.autoRelay.checked;next.sendKiss=event.target.elements.sendKiss.checked;
+    next.callsign=normalizeCall(next.callsign);next.baseCallsign=normalizeCall(next.baseCallsign);parseCall(next.callsign);parseCall(next.baseCallsign);
+    if(next.role!=='base'&&sameCall(next.callsign,next.baseCallsign))throw new Error('Field and repeater callsigns must differ from base.');
+    settings=next;saveSettings();if(connected)await disconnect();fillSettings();renderAll();toast(oldRole!==settings.role?'Role and settings saved. Connect when ready.':'Settings saved. Connect when ready.');
+  }catch(err){toast(err.message);}
+}
+function exportLog(){
+  const rows=['time,direction,route,type,information',...store.logs.map(l=>[new Date(l.time).toISOString(),l.dir,l.route,l.type,l.info].map(x=>`"${String(x).replaceAll('"','""')}"`).join(','))];
+  const url=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download=`sar-packet-log-${Date.now()}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function resetData(){
+  if(!confirm('Clear all locally stored positions, incidents, chat, routes and traffic? Station settings will be kept.'))return;
+  timers.forEach(clearTimeout);timers.clear();store=blankStore();currentFix=null;saveStore();renderAll();toast('Local operational data cleared.');
+}
+
+// ---------- Events, startup and built-in codec checks ----------
+document.addEventListener('click',async event=>{
+  const b=event.target.closest('button');if(!b)return;
+  if(b.dataset.close){$(`#${b.dataset.close}`).close();return;}
+  if(b.dataset.view){switchView(b.dataset.view);return;}
+  if(b.dataset.incident){openIncident(b.dataset.incident);return;}
+  if(b.dataset.event){updateIncident(b.dataset.event,b.dataset.state);return;}
+  const actions={
+    connect,disconnect,gps:updateGps,'send-position':sendPosition,
+    'team-ok':()=>sendEvent('STATUS','Team OK. No assistance required.','ROUTINE'),
+    'retry-all':()=>{store.outbox.filter(x=>x.state==='unconfirmed').forEach(x=>{x.attempts=0;x.state='queued';attemptSend(x.msg.id);});},
+    'announce-base':()=>announceBase().catch(err=>toast(err.message)),
+    'fit-map':drawMap,'send-chat':sendChat,'export-log':exportLog,'clear-log':()=>{store.logs=[];saveStore();renderTraffic();},
+    'apply-manual-fix':applyManualFix,'wake-lock':toggleWakeLock,'reset-data':resetData
+  };
+  if(actions[b.dataset.action])await actions[b.dataset.action]();
+});
+$('#settingsForm').addEventListener('submit',saveSettingsForm);
+$('#incidentForm').addEventListener('submit',submitIncident);
+$('#chatInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}});
+$('#roleInput').addEventListener('change',e=>{
+  const role=e.target.value,call=$('#callsignInput');
+  if(role==='base'&&['ALFA','RELAY'].includes(call.value.toUpperCase()))call.value='BASE';
+  if(role==='repeater'&&['ALFA','BASE'].includes(call.value.toUpperCase()))call.value='RELAY';
+  if(role==='field'&&['RELAY','BASE'].includes(call.value.toUpperCase()))call.value='ALFA';
+});
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&wakeLock===null){/* Wake lock is reacquired only by explicit user action. */}});
+window.addEventListener('beforeunload',()=>{saveStore();if(activeTransport)activeTransport.close();});
+function codecSelfTest(){
+  const f={src:parseCall('ALFA-1'),dst:parseCall('BASE'),via:[{...parseCall('RELAY'),repeated:false}],info:'SAR1|E|abc|ALFA-1|BASE|1|3|test:C0\u00c0'};
+  const decoded=decodeAx25(encodeAx25(f));if(decoded.src.call!=='ALFA'||decoded.src.ssid!==1||decoded.via[0].call!=='RELAY')throw new Error('AX.25 self-test failed');
+  const original=Uint8Array.from([1,0xc0,2,0xdb,3]);let received=[];const d=new KissDecoder(x=>received.push(...x));const wire=kissEncode(original);
+  d.feed(wire.slice(0,3));d.feed(wire.slice(3));if(received.join(',')!==original.join(','))throw new Error('KISS self-test failed');
+  const m=makeMsg('E','BASE','summary=A|B&C');if(decodeMsg(encodeMsg(m)).body!==m.body)throw new Error('Message self-test failed');
+  console.info('SAR Packet Link: AX.25, KISS fragmentation/escaping and message codec self-tests passed.');
+}
+try{codecSelfTest();}catch(err){console.error(err);}
+fillSettings();renderAll();switchView('operate');
+setInterval(()=>{renderFix();renderRoutes();if(currentView==='operate'&&settings.role==='base')renderBase();},15000);
+if('ResizeObserver'in globalThis)new ResizeObserver(()=>{if(settings.role==='base')drawMap();}).observe($('#baseMap'));
+</script>
+</body>
+</html>

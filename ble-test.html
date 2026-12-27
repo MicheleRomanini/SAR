@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101820">
+  <title>1200 Packet BLE Link Test</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      background: #101820;
+      color: #edf3f7;
+      --panel: #192630;
+      --line: #334753;
+      --muted: #a9bac5;
+      --accent: #60d4c0;
+      --error: #ff9a8b;
+    }
+    * { box-sizing: border-box; }
+    body { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { margin-bottom: 4px; font-size: 1.7rem; }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    p { color: var(--muted); }
+    .panel { margin: 16px 0; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    label { display: grid; gap: 5px; color: var(--muted); }
+    input, button { min-height: 44px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+    input { width: 100%; background: #101820; color: inherit; }
+    button { background: #263b47; color: inherit; cursor: pointer; }
+    button.primary { border-color: var(--accent); background: var(--accent); color: #07221f; font-weight: 700; }
+    button:disabled { cursor: not-allowed; opacity: .55; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .status { display: flex; align-items: center; gap: 9px; min-height: 28px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #74848e; }
+    .dot.connected { background: var(--accent); box-shadow: 0 0 10px #60d4c080; }
+    .dot.error { background: var(--error); }
+    #message { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #log { max-height: 42vh; overflow: auto; margin: 0; padding: 0; list-style: none; }
+    #log li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+    .time { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .notice { padding: 10px 12px; border-left: 3px solid var(--accent); background: #60d4c010; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>1200 Packet BLE Link Test</h1>
+    <p>Send and receive small AX.25 UI test messages through the ESP32 KISS TNC.</p>
+  </header>
+
+  <section class="panel" aria-labelledby="connection-title">
+    <h2 id="connection-title">BLE connection</h2>
+    <div class="status" role="status" aria-live="polite">
+      <span class="dot" id="connection-dot" aria-hidden="true"></span>
+      <span id="connection-status">Not connected</span>
+    </div>
+    <div class="actions">
+      <button class="primary" id="connect-button" type="button">Connect to TNC</button>
+    </div>
+    <p id="message">Open this page over HTTPS in Chrome on Android, then connect to an ESP32-TNC.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="station-title">
+    <h2 id="station-title">Station addresses</h2>
+    <div class="fields">
+      <label for="local-call">This device callsign
+        <input id="local-call" value="TEST1" maxlength="9" autocomplete="off" spellcheck="false">
+      </label>
+      <label for="peer-call">Other device callsign
+        <input id="peer-call" value="TEST2" maxlength="9" autocomplete="off" spellcheck="false">
+      </label>
+    </div>
+    <div class="actions">
+      <button class="primary" id="ping-button" type="button" disabled>Send PING</button>
+      <label><input id="auto-reply" type="checkbox" checked> Reply automatically to PINGs addressed to this device</label>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="log-title">
+    <h2 id="log-title">Link activity</h2>
+    <ol id="log" aria-live="polite"></ol>
+  </section>
+
+  <p class="notice">KISS callsigns identify frames; they do not authenticate the sender. Test only on frequencies and equipment you are authorized to use.</p>
+
+  <script>
+    'use strict';
+
+    const SERVICE_UUID = '00000001-ba2a-46c9-ae49-01b0961f68bb';
+    const NOTIFY_UUID = '00000002-ba2a-46c9-ae49-01b0961f68bb';
+    const WRITE_UUID = '00000003-ba2a-46c9-ae49-01b0961f68bb';
+    const FEND = 0xc0;
+    const FESC = 0xdb;
+    const TFEND = 0xdc;
+    const TFESC = 0xdd;
+    const APP_PREFIX = 'SARTEST1:';
+    const MAX_KISS_FRAME = 1024;
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const $ = id => document.getElementById(id);
+
+    let device = null;
+    let writeCharacteristic = null;
+    let notifyCharacteristic = null;
+    let pendingPing = null;
+    let pingTimer = null;
+    let streamStarted = false;
+    let streamEscaped = false;
+    let streamDiscarding = false;
+    let streamBytes = [];
+
+    function setStatus(text, state = 'idle') {
+      $('connection-status').textContent = text;
+      $('connection-dot').className = `dot${state === 'connected' ? ' connected' : state === 'error' ? ' error' : ''}`;
+    }
+
+    function log(text, kind = 'info') {
+      const item = document.createElement('li');
+      const time = document.createElement('span');
+      time.className = 'time';
+      time.textContent = `${new Date().toLocaleTimeString()} `;
+      item.append(time, document.createTextNode(`${kind}: ${text}`));
+      $('log').prepend(item);
+      while ($('log').children.length > 100) $('log').lastElementChild.remove();
+    }
+
+    function parseCall(value) {
+      const match = String(value).trim().toUpperCase().match(/^([A-Z0-9]{1,6})(?:-([0-9]|1[0-5]))?$/);
+      if (!match) throw new Error('Use 1-6 letters/digits, optionally followed by SSID -0 through -15.');
+      return { call: match[1], ssid: Number(match[2] || 0) };
+    }
+
+    function sameCall(a, b) {
+      return a.call === b.call && a.ssid === b.ssid;
+    }
+
+    function callText(address) {
+      return address.ssid ? `${address.call}-${address.ssid}` : address.call;
+    }
+
+    function encodeAddress(address, last) {
+      const bytes = new Uint8Array(7);
+      const padded = address.call.padEnd(6, ' ');
+      for (let i = 0; i < 6; i++) bytes[i] = padded.charCodeAt(i) << 1;
+      bytes[6] = 0x60 | (address.ssid << 1) | (last ? 1 : 0);
+      return bytes;
+    }
+
+    function encodeAx25(source, destination, info) {
+      const frame = new Uint8Array(16 + info.length);
+      frame.set(encodeAddress(destination, false), 0);
+      frame.set(encodeAddress(source, true), 7);
+      frame[14] = 0x03; // AX.25 UI control
+      frame[15] = 0xf0; // No layer 3 protocol
+      frame.set(info, 16);
+      return frame;
+    }
+
+    function decodeAddress(bytes, offset) {
+      let call = '';
+      for (let i = 0; i < 6; i++) call += String.fromCharCode((bytes[offset + i] >> 1) & 0x7f);
+      return {
+        call: call.trim(),
+        ssid: (bytes[offset + 6] >> 1) & 0x0f
+      };
+    }
+
+    function decodeAx25(bytes) {
+      if (bytes.length < 16) throw new Error('AX.25 frame is too short.');
+      const addresses = [];
+      let offset = 0;
+      let last = false;
+      while (offset + 7 <= bytes.length && addresses.length < 10) {
+        addresses.push(decodeAddress(bytes, offset));
+        last = (bytes[offset + 6] & 1) !== 0;
+        offset += 7;
+        if (last) break;
+      }
+      if (!last || addresses.length < 2 || offset + 2 > bytes.length) {
+        throw new Error('Invalid AX.25 address field.');
+      }
+      if (bytes[offset] !== 0x03 || bytes[offset + 1] !== 0xf0) {
+        throw new Error('Only AX.25 UI frames with PID F0 are handled.');
+      }
+      return {
+        destination: addresses[0],
+        source: addresses[1],
+        info: decoder.decode(bytes.subarray(offset + 2))
+      };
+    }
+
+    function encodeKiss(frame) {
+      const bytes = [FEND, 0x00];
+      for (const byte of frame) {
+        if (byte === FEND) bytes.push(FESC, TFEND);
+        else if (byte === FESC) bytes.push(FESC, TFESC);
+        else bytes.push(byte);
+      }
+      bytes.push(FEND);
+      return Uint8Array.from(bytes);
+    }
+
+    function resetKissStream() {
+      streamStarted = false;
+      streamEscaped = false;
+      streamDiscarding = false;
+      streamBytes = [];
+    }
+
+    function feedKiss(bytes) {
+      for (const byte of bytes) {
+        if (byte === FEND) {
+          if (streamStarted && !streamDiscarding && streamBytes.length > 0) {
+            handleKissFrame(Uint8Array.from(streamBytes));
+          }
+          streamStarted = true;
+          streamEscaped = false;
+          streamDiscarding = false;
+          streamBytes = [];
+          continue;
+        }
+        if (!streamStarted || streamDiscarding) continue;
+        if (streamEscaped) {
+          if (byte === TFEND) streamBytes.push(FEND);
+          else if (byte === TFESC) streamBytes.push(FESC);
+          else {
+            streamDiscarding = true;
+            continue;
+          }
+          streamEscaped = false;
+        } else if (byte === FESC) {
+          streamEscaped = true;
+          continue;
+        } else {
+          streamBytes.push(byte);
+        }
+        if (streamBytes.length > MAX_KISS_FRAME) streamDiscarding = true;
+      }
+    }
+
+    function handleKissFrame(bytes) {
+      if (bytes.length < 2 || (bytes[0] & 0x0f) !== 0) return;
+      try {
+        const frame = decodeAx25(bytes.subarray(1));
+        void handleAx25(frame).catch(error => log(error.message, 'RX error'));
+      } catch (error) {
+        log(error.message, 'RX error');
+      }
+    }
+
+    async function writeKiss(frame) {
+      if (!writeCharacteristic) throw new Error('BLE is not connected.');
+      const wire = encodeKiss(frame);
+      for (let offset = 0; offset < wire.length; offset += 20) {
+        const chunk = wire.slice(offset, offset + 20);
+        if (writeCharacteristic.writeValueWithoutResponse) {
+          await writeCharacteristic.writeValueWithoutResponse(chunk);
+        } else if (writeCharacteristic.writeValueWithResponse) {
+          await writeCharacteristic.writeValueWithResponse(chunk);
+        } else {
+          await writeCharacteristic.writeValue(chunk);
+        }
+      }
+    }
+
+    async function sendMessage(destination, text) {
+      const source = parseCall($('local-call').value);
+      const info = encoder.encode(text);
+      if (info.length > 256) throw new Error('Test message exceeds the TNC legacy 256-byte information limit.');
+      const frame = encodeAx25(source, destination, info);
+      await writeKiss(frame);
+      log(`TX ${callText(source)} > ${callText(destination)}: ${text}`, 'sent');
+    }
+
+    async function handleAx25(frame) {
+      log(`RX ${callText(frame.source)} > ${callText(frame.destination)}: ${frame.info}`, 'received');
+      const local = parseCall($('local-call').value);
+      if (!sameCall(frame.destination, local) || !frame.info.startsWith(APP_PREFIX)) return;
+
+      const payload = frame.info.slice(APP_PREFIX.length);
+      if (payload.startsWith('PING:') && $('auto-reply').checked) {
+        const token = payload.slice(5);
+        if (!token || token.length > 32) return;
+        await sendMessage(frame.source, `${APP_PREFIX}PONG:${token}`);
+      } else if (payload.startsWith('PONG:') && pendingPing && payload.slice(5) === pendingPing.token) {
+        clearTimeout(pingTimer);
+        pingTimer = null;
+        pendingPing = null;
+        log('PING reply received.', 'success');
+      }
+    }
+
+    function onNotifications(event) {
+      const value = event.target.value;
+      feedKiss(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+    }
+
+    function onGattDisconnected() {
+      if (notifyCharacteristic) notifyCharacteristic.removeEventListener('characteristicvaluechanged', onNotifications);
+      device?.removeEventListener('gattserverdisconnected', onGattDisconnected);
+      writeCharacteristic = null;
+      notifyCharacteristic = null;
+      device = null;
+      $('ping-button').disabled = true;
+      $('connect-button').textContent = 'Connect to TNC';
+      if (pingTimer) clearTimeout(pingTimer);
+      pingTimer = null;
+      pendingPing = null;
+      resetKissStream();
+      setStatus('Disconnected');
+      log('BLE connection closed.');
+    }
+
+    async function connectBle() {
+      if (!window.isSecureContext) throw new Error('Web Bluetooth requires HTTPS or another secure context.');
+      if (!navigator.bluetooth) throw new Error('Web Bluetooth is unavailable. Use Chrome on Android over HTTPS.');
+      const selected = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [SERVICE_UUID] }],
+        optionalServices: [SERVICE_UUID]
+      });
+      device = selected;
+      device.addEventListener('gattserverdisconnected', onGattDisconnected);
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService(SERVICE_UUID);
+      notifyCharacteristic = await service.getCharacteristic(NOTIFY_UUID);
+      writeCharacteristic = await service.getCharacteristic(WRITE_UUID);
+      notifyCharacteristic.addEventListener('characteristicvaluechanged', onNotifications);
+      await notifyCharacteristic.startNotifications();
+      resetKissStream();
+      $('ping-button').disabled = false;
+      $('connect-button').textContent = 'Disconnect';
+      setStatus(`Connected to ${device.name || 'ESP32-TNC'}`, 'connected');
+      log(`Connected to ${device.name || 'ESP32-TNC'}.`);
+    }
+
+    async function disconnectBle() {
+      const current = device;
+      if (!current) return;
+      if (notifyCharacteristic) {
+        notifyCharacteristic.removeEventListener('characteristicvaluechanged', onNotifications);
+        try {
+          await notifyCharacteristic.stopNotifications();
+        } catch (error) {
+          log(`Could not stop BLE notifications cleanly: ${error.message}`, 'warning');
+        }
+      }
+      if (current.gatt.connected) current.gatt.disconnect();
+      else onGattDisconnected();
+    }
+
+    $('connect-button').addEventListener('click', async () => {
+      $('connect-button').disabled = true;
+      try {
+        if (device?.gatt.connected) await disconnectBle();
+        else {
+          setStatus('Choose the ESP32-TNC in the Bluetooth prompt…');
+          await connectBle();
+        }
+      } catch (error) {
+        setStatus(error.message, 'error');
+        log(error.message, 'connection error');
+        if (device?.gatt.connected) device.gatt.disconnect();
+        else onGattDisconnected();
+      } finally {
+        $('connect-button').disabled = false;
+      }
+    });
+
+    $('ping-button').addEventListener('click', async () => {
+      if (pendingPing) {
+        log('A PING is already waiting for a reply.', 'warning');
+        return;
+      }
+      $('ping-button').disabled = true;
+      try {
+        const destination = parseCall($('peer-call').value);
+        const random = new Uint8Array(6);
+        crypto.getRandomValues(random);
+        const token = Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('');
+        pendingPing = { token };
+        await sendMessage(destination, `${APP_PREFIX}PING:${token}`);
+        pingTimer = setTimeout(() => {
+          if (!pendingPing) return;
+          pendingPing = null;
+          pingTimer = null;
+          log('PING timed out; no matching PONG received.', 'timeout');
+        }, 10000);
+      } catch (error) {
+        pendingPing = null;
+        log(error.message, 'TX error');
+      } finally {
+        $('ping-button').disabled = !writeCharacteristic;
+      }
+    });
+
+    if (!window.isSecureContext) {
+      setStatus('Secure HTTPS page required', 'error');
+      $('message').textContent = 'GitHub Pages provides HTTPS; open the published HTTPS URL, not a local file.';
+    } else if (!navigator.bluetooth) {
+      setStatus('Web Bluetooth unavailable', 'error');
+      $('message').textContent = 'Open this page in a supported Chrome browser on Android.';
+    }
+  </script>
+</body>
+</html>
