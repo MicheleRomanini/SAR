@@ -1,5 +1,5 @@
-static constexpr int TOWER_SUBNET = 102;  // 192.168.SUBNET.0/24; edit per box.
-static const char ADMIN_PASSWORD[] = "GoodDay2";  // HTTPS only, 8..63 chars.
+static constexpr int TOWER_SUBNET = 101;  // 192.168.SUBNET.0/24; edit per box.
+static const char ADMIN_PASSWORD[] = "GoodDay1";  // HTTPS only, 8..63 chars.
 
 /*
  * ESP32-C3 + RFM69HCW - VERSION 7 / GATEWAY POLICY FOUNDATION
@@ -540,7 +540,6 @@ struct TcpKissSlot {
 static constexpr char KISS_BLE_SERVICE_UUID[] = "00000001-ba2a-46c9-ae49-01b0961f68bb";
 static constexpr char KISS_BLE_NOTIFY_UUID[]  = "00000002-ba2a-46c9-ae49-01b0961f68bb";
 static constexpr char KISS_BLE_WRITE_UUID[]   = "00000003-ba2a-46c9-ae49-01b0961f68bb";
-static constexpr char KISS_BLE_DEVICE_NAME[]  = "SAR-RFM69";
 static constexpr uint16_t BLE_KISS_RX_RING_SIZE = 1024;
 static constexpr uint16_t BLE_KISS_RX_RING_MASK = BLE_KISS_RX_RING_SIZE - 1;
 static constexpr uint16_t BLE_KISS_TX_RING_SIZE = 2048;
@@ -3165,7 +3164,10 @@ static void serviceBleKissInput() {
 }
 
 static void initializeBleKiss() {
-  BLEDevice::init(KISS_BLE_DEVICE_NAME);
+  char bleDeviceName[12];
+  snprintf(bleDeviceName, sizeof(bleDeviceName), "SAR-%u",
+           static_cast<unsigned>(wifiSubnet));
+  BLEDevice::init(bleDeviceName);
   BLEDevice::setMTU(247);
   BLEServer* server = BLEDevice::createServer();
   if (server == nullptr) {
@@ -3202,7 +3204,9 @@ static void initializeBleKiss() {
   advertising->setScanResponse(true);
   BLEDevice::startAdvertising();
   bleKissReady = true;
-  console.println(F("BLE KISS ready: SAR-RFM69, standard KISS port 0"));
+  console.print(F("BLE KISS ready: "));
+  console.print(bleDeviceName);
+  console.println(F(", standard KISS port 0"));
 }
 
 // =============================================================================

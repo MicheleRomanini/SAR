@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101820">
-  <title>1200 Packet BLE Link Test</title>
+  <title>Packet Radio BLE Link Test</title>
   <style>
     :root {
       color-scheme: dark;
@@ -44,8 +44,8 @@
 </head>
 <body>
   <header>
-    <h1>1200 Packet BLE Link Test</h1>
-    <p>Send and receive small AX.25 UI test messages through the ESP32 KISS TNC.</p>
+    <h1>Packet Radio BLE Link Test</h1>
+    <p>Send and receive AX.25 UI test messages over KISS BLE with 1200-baud ESP32-TNCs or 9600-baud SAR nodes.</p>
   </header>
 
   <section class="panel" aria-labelledby="connection-title">
@@ -57,7 +57,7 @@
     <div class="actions">
       <button class="primary" id="connect-button" type="button">Connect to TNC</button>
     </div>
-    <p id="message">Open this page over HTTPS in Chrome on Android, then connect to an ESP32-TNC.</p>
+    <p id="message">Open this page over HTTPS in Chrome on Android, then connect to an ESP32-TNC (1200 bps) or SAR-&lt;subnet&gt; (9600 bps). Use matching RF rates, channels, and callsigns at both endpoints; this page passes KISS and does not change radio settings.</p>
   </section>
 
   <section class="panel" aria-labelledby="station-title">
@@ -329,8 +329,8 @@
       resetKissStream();
       $('ping-button').disabled = false;
       $('connect-button').textContent = 'Disconnect';
-      setStatus(`Connected to ${device.name || 'ESP32-TNC'}`, 'connected');
-      log(`Connected to ${device.name || 'ESP32-TNC'}.`);
+      setStatus(`Connected to ${device.name || 'KISS TNC'}`, 'connected');
+      log(`Connected to ${device.name || 'KISS TNC'}.`);
     }
 
     async function disconnectBle() {
@@ -353,7 +353,7 @@
       try {
         if (device?.gatt.connected) await disconnectBle();
         else {
-          setStatus('Choose the ESP32-TNC in the Bluetooth prompt…');
+          setStatus('Choose an ESP32-TNC or SAR node in the Bluetooth prompt…');
           await connectBle();
         }
       } catch (error) {
