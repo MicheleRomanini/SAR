@@ -74,6 +74,7 @@
       <button class="primary" id="ping-button" type="button" disabled>Send PING</button>
       <label><input id="auto-reply" type="checkbox" checked> Reply automatically to PINGs addressed to this device</label>
     </div>
+    <p>For SAR- nodes, set “This device callsign” to the node’s active source shown by serial <code>/status</code> (use the callsign without an SSID). The firmware rejects KISS frames with a different source. A BLE write confirms delivery to the TNC, not RF transmission; check the node’s serial log for queue, CSMA, and TX status.</p>
   </section>
 
   <section class="panel" aria-labelledby="log-title">
@@ -269,7 +270,7 @@
       if (info.length > 256) throw new Error('Test message exceeds the TNC legacy 256-byte information limit.');
       const frame = encodeAx25(source, destination, info);
       await writeKiss(frame);
-      log(`TX ${callText(source)} > ${callText(destination)}: ${text}`, 'sent');
+      log(`KISS frame written to TNC (${callText(source)} > ${callText(destination)}); RF transmission is not acknowledged by KISS.`, 'submitted');
     }
 
     async function handleAx25(frame) {

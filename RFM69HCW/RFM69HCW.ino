@@ -1,7 +1,8 @@
-static constexpr int TOWER_SUBNET = 101;  // 192.168.SUBNET.0/24; edit per box.
-static const char ADMIN_PASSWORD[] = "GoodDay1";  // HTTPS only, 8..63 chars.
+static constexpr int TOWER_SUBNET = 102;  // 192.168.SUBNET.0/24; edit per box.
+static const char ADMIN_PASSWORD[] = "GoodDay2";  // HTTPS only, 8..63 chars.
 
 /*
+ * 76 67 65 6c 2f 65 69 6d 31 2d 66 72 69 65 6e 64 6c 79
  * ESP32-C3 + RFM69HCW - VERSION 7 / GATEWAY POLICY FOUNDATION
  * Independently maintained from our V6A4 radio/KISS baseline. No third-party
  * gateway source is included. V6A4 and earlier remain unchanged as fallbacks.
@@ -418,10 +419,14 @@ static uint16_t trailingFlagBytes = TRAILING_FLAG_BYTES;
 
 static int16_t csmaRssiThresholdDbm = -105;
 static uint16_t csmaHangTimeMs = 100;
+static bool csmaRuntimeOverride = false;
 static constexpr uint32_t CCA_SAMPLE_INTERVAL_MS = 10;
 static bool carrierBusy = false;
 static uint32_t carrierBusyUntilMs = 0;
 static uint32_t lastCcaSampleMs = 0;
+static float carrierSenseRssiDbm = -127.0f;
+static uint8_t carrierBusySamples = 0;
+static uint32_t lastCarrierSenseLogMs = 0;
 static bool csmaSlotScheduled = false;
 static uint32_t nextCsmaSlotAtMs = 0;
 
@@ -509,6 +514,7 @@ static constexpr uint8_t ORIGIN_USB = 1;
 static constexpr uint8_t ORIGIN_LEGACY_TCP = 2;
 static constexpr uint8_t ORIGIN_RNS_TCP = 3;
 static constexpr uint8_t ORIGIN_BLE = 4;
+static constexpr uint8_t ORIGIN_LOCAL = 5;
 // Transport liveness only: these probes carry no KISS or radio traffic.
 static constexpr int KISS_TCP_KEEPALIVE_IDLE_SECONDS = 60;
 static constexpr int KISS_TCP_KEEPALIVE_INTERVAL_SECONDS = 10;
@@ -553,7 +559,10 @@ static uint16_t bleKissTxTail = 0;
 static volatile bool bleKissRxOverflow = false;
 static portMUX_TYPE bleKissRxMux = portMUX_INITIALIZER_UNLOCKED;
 static volatile bool bleKissConnected = false;
+static volatile bool bleKissConnectPending = false;
 static volatile bool bleKissDisconnectPending = false;
+static volatile uint32_t bleKissRxWriteEvents = 0;
+static volatile uint32_t bleKissRxBytesReceived = 0;
 static volatile uint16_t bleKissGeneration = 0;
 static volatile uint16_t bleKissMtu = 23;
 static BLECharacteristic* bleKissNotifyCharacteristic = nullptr;
@@ -575,6 +584,7 @@ class TowerBleServerCallbacks : public BLEServerCallbacks {
     bleKissTxDelayUnits = 50;
     bleKissTxTailUnits = 0;
     bleKissConnected = true;
+    bleKissConnectPending = true;
   }
 
   void onDisconnect(BLEServer*) override {
@@ -608,6 +618,8 @@ class TowerBleWriteCallbacks : public BLECharacteristicCallbacks {
       bleKissRxRing[bleKissRxHead] = bytes[i];
       bleKissRxHead = next;
     }
+    bleKissRxWriteEvents = bleKissRxWriteEvents + 1;
+    bleKissRxBytesReceived = bleKissRxBytesReceived + length;
     portEXIT_CRITICAL(&bleKissRxMux);
   }
 };
@@ -883,6 +895,7 @@ static void resetConfigurationDefaults() {
   afcEnabled = false;
   csmaRssiThresholdDbm = -105;
   csmaHangTimeMs = 100;
+  csmaRuntimeOverride = false;
   regulatoryMode = REG_MODE_ISM;
   compressionAllowed = true;
   encryptionAllowed = true;
@@ -1655,6 +1668,7 @@ static bool queueBleKissFrame(const uint8_t* encoded, size_t length) {
   const uint16_t available = BLE_KISS_TX_RING_SIZE - 1 - used;
   if (length > available) {
     bleKissTxDropped++;
+    console.println(F("BLE KISS notify queue full; received RF frame cannot be delivered to browser"));
     return false;
   }
   for (size_t i = 0; i < length; i++) {
@@ -1682,6 +1696,9 @@ static void serviceBleKissNotifications() {
   bleKissNotifyCharacteristic->setValue(payload, length);
   bleKissNotifyCharacteristic->notify();
   bleKissLastNotifyMs = millis();
+  console.print(F("BLE KISS RF RX forwarded to browser: "));
+  console.print(length);
+  console.println(F(" notification bytes; notify queued"));
 }
 
 static bool writeKissFrameToTcp(uint8_t index, const uint8_t* encoded, size_t length) {
@@ -2203,13 +2220,33 @@ static void updateCarrierSense() {
   if (now - lastCcaSampleMs < CCA_SAMPLE_INTERVAL_MS) return;
   lastCcaSampleMs = now;
 
-  const float rssiDbm = radio.getRSSI();
-  if (!(rssiDbm < static_cast<float>(csmaRssiThresholdDbm))) {
-    carrierBusy = true;
-    carrierBusyUntilMs = now + csmaHangTimeMs;
+  carrierSenseRssiDbm = radio.getRSSI();
+  if (carrierSenseRssiDbm >= static_cast<float>(csmaRssiThresholdDbm)) {
+    if (carrierBusySamples < 3) carrierBusySamples++;
+    if (carrierBusySamples >= 3) {
+      carrierBusy = true;
+      carrierBusyUntilMs = now + csmaHangTimeMs;
+    }
   } else if (carrierBusy &&
              static_cast<int32_t>(now - carrierBusyUntilMs) >= 0) {
     carrierBusy = false;
+    carrierBusySamples = 0;
+  } else {
+    carrierBusySamples = 0;
+  }
+
+  if (now - lastCarrierSenseLogMs >= 2000) {
+    lastCarrierSenseLogMs = now;
+    console.print(F("CSMA monitor: RSSI "));
+    console.print(carrierSenseRssiDbm, 1);
+    console.print(F(" dBm, threshold "));
+    console.print(csmaRssiThresholdDbm);
+    console.print(F(" dBm, channel "));
+    console.print(carrierBusy ? F("BUSY") : F("clear"));
+    console.print(F(", TX queue "));
+    console.print(kissTxQueueCount);
+    console.print('/');
+    console.println(KISS_TX_QUEUE_DEPTH);
   }
 }
 
@@ -2292,8 +2329,10 @@ static bool transmitPreparedFrame() {
   return true;
 }
 
+static bool enqueueLocalUiFrame(const char* destination, const uint8_t* info,
+                                size_t infoLength);
+
 static bool sendUiFrameTo(const char* destination, const char* message,
-                          bool channelAlreadyGranted = false,
                           bool allowActiveKiss = false) {
   const size_t messageLength = strlen(message);
   if (messageLength == 0 || messageLength > LEGACY_AX25_MAX_INFO_LEN) {
@@ -2309,33 +2348,23 @@ static bool sendUiFrameTo(const char* destination, const char* message,
     console.println(F("TX busy; message not queued"));
     return false;
   }
-  if (!channelAlreadyGranted &&
-      !channelAccessReady(KISS_DEFAULT_PERSISTENCE,
-                          KISS_DEFAULT_SLOTTIME_UNITS)) {
-    console.println(F("Channel busy or CSMA backoff pending; message not transmitted"));
-    return false;
-  }
-
-  preambleFlagBytes = PREAMBLE_FLAG_BYTES;
-  trailingFlagBytes = TRAILING_FLAG_BYTES;
-  if (!buildG3ruhBitstream(sourceCallsign, destination,
+  if (!enqueueLocalUiFrame(destination,
                            reinterpret_cast<const uint8_t*>(message), messageLength)) {
-    console.println(F("Failed to build AX.25/G3RUH bitstream"));
+    console.println(F("UI frame not queued; inspect queue/identity diagnostics"));
     return false;
   }
-
   txFramesQueued++;
-  console.print(F("Prepared UI frame: "));
+  console.print(F("UI frame queued for CSMA: "));
   console.print(sourceCallsign);
   console.print(F(" > "));
   console.print(destination);
   console.print(F(", info="));
   console.print(messageLength);
-  console.print(F(" bytes, wire="));
-  console.print(txBitLength);
-  console.println(F(" bits"));
-
-  return transmitPreparedFrame();
+  console.print(F(" bytes, queue "));
+  console.print(kissTxQueueCount);
+  console.print('/');
+  console.println(KISS_TX_QUEUE_DEPTH);
+  return true;
 }
 
 static bool sendUiMessage(const char* message) {
@@ -2378,9 +2407,9 @@ static void startDiagnosticPing(const char* destination, bool broadcast) {
   copyText(diagnosticPingTarget, sizeof(diagnosticPingTarget), destination);
   diagnosticPingsSent++;
   console.print(F("PING ")); console.print(diagnosticPingSequence);
-  console.print(F(" sent to ")); console.print(destination);
-  console.println(broadcast ? F("; collecting PONGs for 15 seconds")
-                            : F("; waiting up to 15 seconds for PONG"));
+  console.print(F(" queued to ")); console.print(destination);
+  console.println(broadcast ? F("; collecting PONGs for 15 seconds after queued RF TX")
+                            : F("; waiting up to 15 seconds for PONG after queued RF TX"));
 }
 
 static void serviceAutomaticPong() {
@@ -2389,13 +2418,10 @@ static void serviceAutomaticPong() {
       static_cast<int32_t>(millis() - autoPongNotBeforeMs[autoPongTail]) < 0) {
     return;
   }
-  if (!channelAccessReady(KISS_DEFAULT_PERSISTENCE,
-                          KISS_DEFAULT_SLOTTIME_UNITS)) return;
-
   char payload[24];
   snprintf(payload, sizeof(payload), "PONG %lu",
            static_cast<unsigned long>(autoPongSequences[autoPongTail]));
-  if (!sendUiFrameTo(autoPongDestinations[autoPongTail], payload, true, true)) {
+  if (!sendUiFrameTo(autoPongDestinations[autoPongTail], payload, true)) {
     diagnosticAutoPongsDropped++;
   }
   autoPongTail = (autoPongTail + 1) % AUTO_PONG_QUEUE_DEPTH;
@@ -2543,6 +2569,7 @@ static void leaveUsbKissMode() {
 
 static bool queueOriginStillConnected(uint8_t origin, uint8_t originSlot,
                                       uint16_t originGeneration) {
+  if (origin == ORIGIN_LOCAL) return true;
   if (origin == ORIGIN_USB) return usbKissActive;
   if (origin == ORIGIN_BLE) {
     return bleKissConnected && originGeneration == bleKissGeneration;
@@ -2564,17 +2591,34 @@ static bool queueAx25Frame(const uint8_t* data, size_t length,
   if (!parseAx25Layout(data, length, &controlOffset)) {
     if (origin == ORIGIN_RNS_TCP) rnsFramesDropped++;
     else kissFramesDropped++;
+    if (origin == ORIGIN_BLE || origin == ORIGIN_LOCAL) {
+      console.println(F("KISS frame rejected: invalid AX.25 layout or length"));
+    }
     return false;
   }
   if (!kissSourceIdentityMatches(data, length)) {
     kissIdentityRejections++;
     if (origin == ORIGIN_RNS_TCP) rnsFramesDropped++;
     else kissFramesDropped++;
+    if (origin == ORIGIN_BLE) {
+      console.print(F("BLE KISS frame rejected: source callsign must match node identity "));
+      console.print(sourceCallsign);
+      console.print(F("; received "));
+      printAx25Address(data + (AX25_CALLSIGN_LEN + 1));
+      console.println();
+    } else if (origin == ORIGIN_LOCAL) {
+      console.println(F("Local UI frame rejected: source callsign does not match node identity"));
+    }
     return false;
   }
   if (kissTxQueueCount >= KISS_TX_QUEUE_DEPTH || stressActive) {
     if (origin == ORIGIN_RNS_TCP) rnsFramesDropped++;
     else kissFramesDropped++;
+    if (origin == ORIGIN_BLE || origin == ORIGIN_LOCAL) {
+      console.print(F("TX frame rejected: "));
+      console.println(stressActive ? F("stress test owns the radio")
+                                   : F("KISS TX queue is full"));
+    }
     return false;
   }
 
@@ -2591,8 +2635,30 @@ static bool queueAx25Frame(const uint8_t* data, size_t length,
   kissTxQueueHead = (slot + 1) % KISS_TX_QUEUE_DEPTH;
   kissTxQueueCount++;
   if (origin == ORIGIN_RNS_TCP) rnsTxFramesAccepted++;
-  else kissTxFramesAccepted++;
+  else if (origin != ORIGIN_LOCAL) kissTxFramesAccepted++;
   return true;
+}
+
+static bool enqueueLocalUiFrame(const char* destination, const uint8_t* info,
+                                size_t infoLength) {
+  if (destination == nullptr || info == nullptr || infoLength == 0 ||
+      infoLength > LEGACY_AX25_MAX_INFO_LEN) {
+    return false;
+  }
+  uint8_t frame[2 * (AX25_CALLSIGN_LEN + 1) + 2 + LEGACY_AX25_MAX_INFO_LEN];
+  size_t frameLength = 0;
+  size_t addressLength = 0;
+  encodeCallsign(destination, 0, false, frame + frameLength, &addressLength);
+  frameLength += addressLength;
+  encodeCallsign(sourceCallsign, 0, true, frame + frameLength, &addressLength);
+  frameLength += addressLength;
+  frame[frameLength++] = AX25_CONTROL_UI;
+  frame[frameLength++] = AX25_PID_NO_LAYER_3;
+  memcpy(frame + frameLength, info, infoLength);
+  frameLength += infoLength;
+  return queueAx25Frame(frame, frameLength, ORIGIN_LOCAL, 0, 0,
+                        PREAMBLE_FLAG_BYTES, TRAILING_FLAG_BYTES,
+                        KISS_DEFAULT_PERSISTENCE, KISS_DEFAULT_SLOTTIME_UNITS);
 }
 
 static bool enqueueKissDataFrame(const uint8_t* data, size_t length,
@@ -2601,6 +2667,9 @@ static bool enqueueKissDataFrame(const uint8_t* data, size_t length,
   if (!ax25InformationLength(data, length, &infoLength) ||
       infoLength > LEGACY_AX25_MAX_INFO_LEN) {
     kissFramesDropped++;
+    if (origin == ORIGIN_BLE) {
+      console.println(F("BLE KISS frame rejected: malformed AX.25 or information field >256 bytes"));
+    }
     return false;
   }
 
@@ -2700,6 +2769,9 @@ static void serviceKissTxQueue() {
     kissTxQueueLength[queueSlot] = 0;
     if (origin == ORIGIN_RNS_TCP) rnsFramesDropped++;
     else kissFramesDropped++;
+    if (origin == ORIGIN_BLE) {
+      console.println(F("BLE KISS frame discarded: BLE client disconnected before TX"));
+    }
     return;
   }
 
@@ -2723,12 +2795,19 @@ static void serviceKissTxQueue() {
   kissTxQueueCount--;
   txFramesQueued++;
   if (transmitPreparedFrame()) {
-    if (origin != ORIGIN_RNS_TCP) kissTxFramesStarted++;
+    if (origin != ORIGIN_RNS_TCP && origin != ORIGIN_LOCAL) kissTxFramesStarted++;
+    if (origin == ORIGIN_BLE || origin == ORIGIN_LOCAL) {
+      console.print(origin == ORIGIN_BLE ? F("BLE KISS RF TX started; queue remaining=")
+                                         : F("Local UI RF TX started; queue remaining="));
+      console.println(kissTxQueueCount);
+    }
     distributeLocalAx25(kissTxQueue[queueSlot], length, origin, originSlot);
-  } else if (origin == ORIGIN_RNS_TCP) {
-    rnsFramesDropped++;
   } else {
-    kissFramesDropped++;
+    if (origin == ORIGIN_RNS_TCP) rnsFramesDropped++;
+    else kissFramesDropped++;
+    if (origin == ORIGIN_BLE || origin == ORIGIN_LOCAL) {
+      console.println(F("Queued RF TX failed to start; frame was removed from queue"));
+    }
   }
   kissTxQueueLength[queueSlot] = 0;
 }
@@ -3037,16 +3116,34 @@ static void processBleKissCommandFrame() {
   if (!bleKissHaveCommand) return;
   const uint8_t port = bleKissCommandByte >> 4;
   const uint8_t command = bleKissCommandByte & 0x0F;
+  console.print(F("BLE KISS command: port "));
+  console.print(port);
+  console.print(F(", command 0x"));
+  console.println(command, HEX);
   if (command == KISS_CMD_RETURN) {
-    if (bleKissInputLength != 0) kissProtocolErrors++;
+    if (bleKissInputLength != 0) {
+      kissProtocolErrors++;
+      console.println(F("BLE KISS Return rejected: payload must be empty"));
+    } else {
+      console.println(F("BLE KISS Return received; BLE link remains connected"));
+    }
     return;
   }
   if (port != 0) {
     kissUnsupportedCommands++;
+    console.println(F("BLE KISS command rejected: only port 0 is supported"));
     return;
   }
   if (command == KISS_CMD_DATA) {
-    enqueueKissDataFrame(bleKissInputBuffer, bleKissInputLength, ORIGIN_BLE, 0);
+    console.print(F("BLE KISS DATA received: "));
+    console.print(bleKissInputLength);
+    console.println(F(" AX.25 bytes, port 0"));
+    if (enqueueKissDataFrame(bleKissInputBuffer, bleKissInputLength, ORIGIN_BLE, 0)) {
+      console.print(F("BLE KISS DATA queued; TX queue "));
+      console.print(kissTxQueueCount);
+      console.print('/');
+      console.println(KISS_TX_QUEUE_DEPTH);
+    }
     return;
   }
   if (command < KISS_CMD_TXDELAY || command > KISS_CMD_FULLDUPLEX ||
@@ -3061,7 +3158,10 @@ static void processBleKissCommandFrame() {
     case KISS_CMD_SLOTTIME: bleKissSlotTimeUnits = value; break;
     case KISS_CMD_TXTAIL: bleKissTxTailUnits = value; break;
     case KISS_CMD_FULLDUPLEX:
-      if (value != 0) kissUnsupportedCommands++;
+    if (value != 0) {
+      kissUnsupportedCommands++;
+      console.println(F("BLE KISS full-duplex request refused; radio is half duplex"));
+    }
       break;
     default: break;
   }
@@ -3074,6 +3174,7 @@ static void processBleKissByte(uint8_t value) {
       if (bleKissEscaped) kissProtocolErrors++;
       if (bleKissInputOverflow) {
         kissFramesDropped++;
+        console.println(F("BLE KISS input frame rejected: AX.25 frame exceeds parser capacity"));
       } else if ((bleKissCommandByte & 0x0F) == KISS_CMD_DATA &&
                  (bleKissCommandByte >> 4) == 0 && !kissTxQueueCanAccept()) {
         bleKissPendingFrame = true;
@@ -3095,6 +3196,7 @@ static void processBleKissByte(uint8_t value) {
     if (bleKissEscaped) {
       kissProtocolErrors++;
       bleKissEscaped = false;
+      console.println(F("BLE KISS protocol error: repeated FESC"));
     } else {
       bleKissEscaped = true;
     }
@@ -3104,15 +3206,42 @@ static void processBleKissByte(uint8_t value) {
     bleKissEscaped = false;
     if (value == KISS_TFEND) appendBleKissInputByte(KISS_FEND);
     else if (value == KISS_TFESC) appendBleKissInputByte(KISS_FESC);
-    else kissProtocolErrors++;
+    else {
+      kissProtocolErrors++;
+      console.print(F("BLE KISS protocol error: invalid escape 0x"));
+      console.println(value, HEX);
+    }
     return;
   }
   appendBleKissInputByte(value);
 }
 
 static void serviceBleKissInput() {
+  static uint32_t reportedWriteEvents = 0;
+  static uint32_t reportedBytesReceived = 0;
+  uint32_t writeEvents;
+  uint32_t bytesReceived;
+  portENTER_CRITICAL(&bleKissRxMux);
+  writeEvents = bleKissRxWriteEvents;
+  bytesReceived = bleKissRxBytesReceived;
+  portEXIT_CRITICAL(&bleKissRxMux);
+  if (writeEvents != reportedWriteEvents) {
+    console.print(F("BLE ATT writes received: "));
+    console.print(writeEvents - reportedWriteEvents);
+    console.print(F(" event(s), "));
+    console.print(bytesReceived - reportedBytesReceived);
+    console.println(F(" byte(s) total"));
+    reportedWriteEvents = writeEvents;
+    reportedBytesReceived = bytesReceived;
+  }
+
+  if (bleKissConnectPending) {
+    bleKissConnectPending = false;
+    console.println(F("BLE KISS client connected; waiting for KISS port-0 data"));
+  }
   if (bleKissDisconnectPending) {
     bleKissDisconnectPending = false;
+    console.println(F("BLE KISS client disconnected"));
     if (bleKissPendingFrame) kissFramesDropped++;
     purgeKissTxQueueOrigin(ORIGIN_BLE, 0, bleKissGeneration);
     resetBleKissParser();
@@ -3136,6 +3265,7 @@ static void serviceBleKissInput() {
     bleKissRxDropped++;
     if (bleKissPendingFrame) kissFramesDropped++;
     resetBleKissParser();
+    console.println(F("BLE KISS input ring overflow; partial KISS frame discarded"));
   }
 
   if (bleKissPendingFrame && kissTxQueueCanAccept()) {
@@ -3594,6 +3724,8 @@ static String managementJson() {
   json += F(",\"csma_enabled\":true");
   json += F(",\"cca_rssi_threshold_dbm\":"); json += csmaRssiThresholdDbm;
   json += F(",\"cca_hang_ms\":"); json += csmaHangTimeMs;
+  json += F(",\"cca_runtime_override\":"); json += csmaRuntimeOverride ? "true" : "false";
+  json += F(",\"current_rssi_dbm\":"); json += carrierSenseRssiDbm;
   json += F(",\"carrier_busy\":"); json += carrierBusy ? "true" : "false";
   json += F(",\"csma_waiting\":"); json += csmaSlotScheduled ? "true" : "false";
   json += F(",\"ble_kiss_connected\":"); json += bleKissConnected ? "true" : "false";
@@ -4217,6 +4349,12 @@ static void printStatus() {
   console.print(csmaRssiThresholdDbm); console.print('/');
   console.print(csmaHangTimeMs); console.print(F(" ms / "));
   console.println(carrierBusy ? F("busy") : F("clear"));
+  console.print(F("CSMA setting persistence: "));
+  console.println(csmaRuntimeOverride ? F("runtime-only override")
+                                      : F("saved/default"));
+  console.print(F("Latest carrier-sense RSSI: "));
+  console.print(carrierSenseRssiDbm, 1);
+  console.println(F(" dBm"));
   console.print(F("CSMA slot pending: "));
   console.println(csmaSlotScheduled ? F("yes") : F("no"));
   console.print(F("RNS TX accepted / RF packets received / RF deliveries / local deliveries / drops: "));
@@ -4457,6 +4595,7 @@ static void printHelp() {
   console.println(F("  /kiss          enter binary USB KISS mode (C0 FF C0 returns here)"));
   console.println(F("  /csma          show carrier-sense configuration"));
   console.println(F("  /csma DBM MS   set RSSI threshold (-120..-40 dBm) and hang (0..2000 ms)"));
+  console.println(F("  /csma volatile DBM MS  temporary setting; lost on reboot"));
   console.println(F("  KISS-TCP 8001  multi-user complete AX.25 without FCS, max 256 info"));
   console.println(F("  RNS-TCP 8002   multi-user raw Reticulum KISS, fixed_mtu=500"));
   console.println(F("  /release       disconnect all TCP KISS clients; USB KISS is unaffected"));
@@ -4827,21 +4966,36 @@ static void handleCommand(String line) {
     console.print(F(" dBm, carrier hang="));
     console.print(csmaHangTimeMs);
     console.print(F(" ms, channel="));
-    console.println(carrierBusy ? F("busy") : F("clear"));
+    console.print(carrierBusy ? F("busy") : F("clear"));
+    console.print(F(", latest RSSI="));
+    console.print(carrierSenseRssiDbm, 1);
+    console.println(F(" dBm"));
+    console.print(F("Setting persistence: "));
+    console.println(csmaRuntimeOverride ? F("runtime-only override")
+                                        : F("saved/default"));
     console.print(F("USB KISS P/SlotTime="));
     console.print(kissPersistence);
     console.print('/');
     console.print(kissSlotTimeUnits);
     console.println(F(" (SlotTime units are 10 ms)"));
     console.println(F("TCP and BLE hosts retain their own standard KISS P/SlotTime values"));
+    console.println(F("CSMA monitor reports RSSI and queued frames to serial every 2 seconds"));
     return;
   }
   if (line.startsWith("/csma ")) {
     String arguments = line.substring(6);
     arguments.trim();
+    const bool runtimeOnly =
+        arguments.length() > 9 &&
+        arguments.substring(0, 8).equalsIgnoreCase("volatile") &&
+        arguments.charAt(8) == ' ';
+    if (runtimeOnly) {
+      arguments = arguments.substring(9);
+      arguments.trim();
+    }
     const int separator = arguments.indexOf(' ');
     if (separator <= 0) {
-      console.println(F("Usage: /csma RSSI_DBM HANG_MS (threshold -120..-40, hang 0..2000)"));
+      console.println(F("Usage: /csma [volatile] RSSI_DBM HANG_MS (threshold -120..-40, hang 0..2000)"));
       return;
     }
     String thresholdText = arguments.substring(0, separator);
@@ -4852,7 +5006,7 @@ static void handleCommand(String line) {
     char hangBuffer[12];
     if (thresholdText.length() == 0 || thresholdText.length() >= sizeof(thresholdBuffer) ||
         hangText.length() == 0 || hangText.length() >= sizeof(hangBuffer)) {
-      console.println(F("Invalid CSMA values; use /csma RSSI_DBM HANG_MS"));
+      console.println(F("Invalid CSMA values; use /csma [volatile] RSSI_DBM HANG_MS"));
       return;
     }
     thresholdText.toCharArray(thresholdBuffer, sizeof(thresholdBuffer));
@@ -4870,10 +5024,20 @@ static void handleCommand(String line) {
     csmaRssiThresholdDbm = static_cast<int16_t>(threshold);
     csmaHangTimeMs = static_cast<uint16_t>(hang);
     carrierBusy = false;
+    carrierBusySamples = 0;
     carrierBusyUntilMs = 0;
     csmaSlotScheduled = false;
-    reportSaveResult();
-    console.print(F("CSMA carrier sense saved: "));
+    if (runtimeOnly) {
+      csmaRuntimeOverride = true;
+    } else if (saveConfiguration()) {
+      csmaRuntimeOverride = false;
+    } else {
+      csmaRuntimeOverride = true;
+    }
+    console.print(F("CSMA carrier sense "));
+    console.print(runtimeOnly ? F("set for this session only: ")
+                              : (csmaRuntimeOverride ? F("set for this session only (NVS unavailable): ")
+                                                     : F("saved: ")));
     console.print(csmaRssiThresholdDbm);
     console.print(F(" dBm threshold, "));
     console.print(csmaHangTimeMs);
