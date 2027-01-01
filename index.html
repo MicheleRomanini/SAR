@@ -45,11 +45,11 @@
 <body>
   <header>
     <h1>Packet Radio BLE Link Test</h1>
-    <p>Send and receive AX.25 UI test messages over KISS BLE with 1200-baud ESP32-TNCs or 9600-baud SAR nodes.</p>
+    <p>Send and receive AX.25 UI test messages over KISS BLE with 1200-baud ESP32-TNCs or 9600-baud SAR nodes. Works in Chrome on Android and supported desktop systems.</p>
   </header>
 
   <section class="panel" aria-labelledby="connection-title">
-    <h2 id="connection-title">BLE connection</h2>
+    <h2 id="connection-title">Bluetooth LE connection</h2>
     <div class="status" role="status" aria-live="polite">
       <span class="dot" id="connection-dot" aria-hidden="true"></span>
       <span id="connection-status">Not connected</span>
@@ -57,7 +57,8 @@
     <div class="actions">
       <button class="primary" id="connect-button" type="button">Connect to TNC</button>
     </div>
-    <p id="message">Open this page over HTTPS in Chrome on Android, then connect to an ESP32-TNC (1200 bps) or SAR-&lt;subnet&gt; (9600 bps). Use matching RF rates, channels, and callsigns at both endpoints; this page passes KISS and does not change radio settings.</p>
+    <p id="message">Open this page over HTTPS in Chrome, then connect to an ESP32-TNC (1200 bps) or SAR-&lt;subnet&gt; (9600 bps). Use matching RF rates, channels, and callsigns at both endpoints; this page passes KISS and does not change radio settings.</p>
+    <p class="notice" id="platform-help" aria-live="polite">Bluetooth LE must be enabled on your computer. The browser will ask you to choose the TNC.</p>
   </section>
 
   <section class="panel" aria-labelledby="station-title">
@@ -314,7 +315,13 @@
 
     async function connectBle() {
       if (!window.isSecureContext) throw new Error('Web Bluetooth requires HTTPS or another secure context.');
-      if (!navigator.bluetooth) throw new Error('Web Bluetooth is unavailable. Use Chrome on Android over HTTPS.');
+      if (!navigator.bluetooth) {
+        const platform = navigator.userAgentData?.platform || navigator.platform || '';
+        const linuxHint = /linux/i.test(platform)
+          ? ' On Linux, enable “Experimental Web Platform features” at chrome://flags/#enable-experimental-web-platform-features, restart Chrome, and ensure the BlueZ Bluetooth service and a BLE adapter are available.'
+          : '';
+        throw new Error(`Web Bluetooth is unavailable in this browser or context. Use an up-to-date Chrome build over HTTPS.${linuxHint}`);
+      }
       const selected = await navigator.bluetooth.requestDevice({
         filters: [{ services: [SERVICE_UUID] }],
         optionalServices: [SERVICE_UUID]
@@ -397,9 +404,22 @@
     if (!window.isSecureContext) {
       setStatus('Secure HTTPS page required', 'error');
       $('message').textContent = 'GitHub Pages provides HTTPS; open the published HTTPS URL, not a local file.';
-    } else if (!navigator.bluetooth) {
+      $('platform-help').textContent = 'Bluetooth access is restricted to secure pages. Use the published HTTPS page or another trusted secure context.';
+    } else {
+      const platform = navigator.userAgentData?.platform || navigator.platform || '';
+      if (/linux/i.test(platform)) {
+        $('platform-help').textContent = 'Linux: Chrome may require “Experimental Web Platform features” enabled at chrome://flags/#enable-experimental-web-platform-features. Restart Chrome afterward, and confirm a BLE adapter is powered and BlueZ is running.';
+      } else if (/win/i.test(platform)) {
+        $('platform-help').textContent = 'Windows: use an up-to-date Chrome build and an enabled Bluetooth LE adapter. Choose the TNC when Chrome opens its device picker.';
+      } else if (/android/i.test(platform)) {
+        $('platform-help').textContent = 'Android: use Chrome with Bluetooth enabled and allow the site to access the selected TNC.';
+      } else {
+        $('platform-help').textContent = 'Use Chrome on Android or a supported desktop system with Bluetooth LE enabled. The browser will ask you to choose the TNC.';
+      }
+    }
+    if (window.isSecureContext && !navigator.bluetooth) {
       setStatus('Web Bluetooth unavailable', 'error');
-      $('message').textContent = 'Open this page in a supported Chrome browser on Android.';
+      $('message').textContent = 'Web Bluetooth is not exposed by this browser. Check the browser/platform requirements below and open this page over HTTPS.';
     }
   </script>
 </body>

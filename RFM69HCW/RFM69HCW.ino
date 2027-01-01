@@ -2,7 +2,6 @@ static constexpr int TOWER_SUBNET = 102;  // 192.168.SUBNET.0/24; edit per box.
 static const char ADMIN_PASSWORD[] = "GoodDay2";  // HTTPS only, 8..63 chars.
 
 /*
- * 76 67 65 6c 2f 65 69 6d 31 2d 66 72 69 65 6e 64 6c 79
  * ESP32-C3 + RFM69HCW - VERSION 7 / GATEWAY POLICY FOUNDATION
  * Independently maintained from our V6A4 radio/KISS baseline. No third-party
  * gateway source is included. V6A4 and earlier remain unchanged as fallbacks.
