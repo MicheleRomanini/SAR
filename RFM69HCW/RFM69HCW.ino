@@ -1,4 +1,6 @@
 static constexpr int TOWER_SUBNET = 102;  // 192.168.SUBNET.0/24; edit per box.
+static_assert(TOWER_SUBNET >= 0 && TOWER_SUBNET <= 255,
+              "TOWER_SUBNET must fit in an IPv4 octet");
 static const char ADMIN_PASSWORD[] = "GoodDay2";  // HTTPS only, 8..63 chars.
 
 /*
@@ -12,9 +14,10 @@ static const char ADMIN_PASSWORD[] = "GoodDay2";  // HTTPS only, 8..63 chars.
  *   - The second line above is the unique per-node HTTPS administration password.
  *   - Ten WiFi stations may associate; eight bounded KISS service clients are
  *     supported in total, leaving socket capacity for HTTPS management.
- *   - New node IDs are I + three eFuse hex digits + two subnet digits.
+ *   - New ISM node IDs are ID03 + the compile-time subnet as two hex digits.
  *   - Existing V5/V6A saved identities remain unchanged when upgrading.
- *   - A later subnet change does not silently rename the AX.25 node identity.
+ *   - Factory reset restores the deterministic ID for the compile-time subnet.
+ *     A later subnet change does not silently rename a saved AX.25 node identity.
  *
  * V7 regulatory-policy additions:
  *   - ISM starts with compression and encryption PERMISSION enabled.
@@ -879,12 +882,9 @@ static void copySourceIdentityForMode() {
 }
 
 static void resetConfigurationDefaults() {
-  // Six AX.25 characters: I + three eFuse hex digits + two subnet digits.
-  // This is an initial identity only; later subnet edits never rename the node.
-  const uint64_t chipId = ESP.getEfuseMac() & 0xFFFULL;
-  snprintf(ismNodeId, sizeof(ismNodeId), "I%03llX%02u",
-           static_cast<unsigned long long>(chipId),
-           static_cast<unsigned>(wifiSubnet % 100));
+  // Six AX.25 characters; the subnet byte maps uniquely to two hex digits.
+  snprintf(ismNodeId, sizeof(ismNodeId), "ID03%02X",
+           static_cast<unsigned>(wifiSubnet));
   licensedCallsign[0] = '\0';
   copyText(destCallsign, sizeof(destCallsign), "CQ");
   copyText(testMessage, sizeof(testMessage), "STAGE7 USB KISS BENCH TEST");

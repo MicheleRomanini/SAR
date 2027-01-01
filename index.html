@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101820">
-  <title>Packet Radio BLE Link Test</title>
+  <title>Packet Radio Link</title>
   <style>
     :root {
       color-scheme: dark;
@@ -18,6 +18,7 @@
       --error: #ff9a8b;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
     h1 { margin-bottom: 4px; font-size: 1.7rem; }
     h2 { margin: 0 0 12px; font-size: 1.1rem; }
@@ -25,8 +26,9 @@
     .panel { margin: 16px 0; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
     label { display: grid; gap: 5px; color: var(--muted); }
-    input, button { min-height: 44px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+    input, select, button { min-height: 44px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
     input { width: 100%; background: #101820; color: inherit; }
+    select { background: #101820; color: inherit; }
     button { background: #263b47; color: inherit; cursor: pointer; }
     button.primary { border-color: var(--accent); background: var(--accent); color: #07221f; font-weight: 700; }
     button:disabled { cursor: not-allowed; opacity: .55; }
@@ -40,42 +42,75 @@
     #log li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
     .time { color: var(--muted); font-variant-numeric: tabular-nums; }
     .notice { padding: 10px 12px; border-left: 3px solid var(--accent); background: #60d4c010; }
+    .peer-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+    .peer-list li { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+    .peer-list .empty { color: var(--muted); }
+    .chat-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+    .chat-compose label { grid-column: 1 / -1; }
+    #chat-input { min-width: 0; }
+    .peer-id { color: var(--muted); overflow-wrap: anywhere; }
+    @media (max-width: 520px) { .chat-compose { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <header>
-    <h1>Packet Radio BLE Link Test</h1>
-    <p>Send and receive AX.25 UI test messages over KISS BLE with 1200-baud ESP32-TNCs or 9600-baud SAR nodes. Works in Chrome on Android and supported desktop systems.</p>
+    <h1>Packet Radio Link</h1>
+    <p>Discover nearby browser users and exchange short AX.25 messages through a compatible KISS radio link.</p>
   </header>
 
   <section class="panel" aria-labelledby="connection-title">
-    <h2 id="connection-title">Bluetooth LE connection</h2>
+    <h2 id="connection-title">Radio connection</h2>
     <div class="status" role="status" aria-live="polite">
       <span class="dot" id="connection-dot" aria-hidden="true"></span>
       <span id="connection-status">Not connected</span>
     </div>
     <div class="actions">
-      <button class="primary" id="connect-button" type="button">Connect to TNC</button>
+      <label for="transport">Connection type
+        <select id="transport">
+          <option value="ble">Bluetooth LE</option>
+          <option value="websocket">WebSocket KISS bridge</option>
+        </select>
+      </label>
+      <label id="bridge-field" for="bridge-url" hidden>WebSocket bridge URL
+        <input id="bridge-url" type="url" placeholder="wss://your-kiss-bridge.example/">
+      </label>
+      <button class="primary" id="connect-button" type="button">Connect</button>
     </div>
-    <p id="message">Open this page over HTTPS in Chrome, then connect to an ESP32-TNC (1200 bps) or SAR-&lt;subnet&gt; (9600 bps). Use matching RF rates, channels, and callsigns at both endpoints; this page passes KISS and does not change radio settings.</p>
-    <p class="notice" id="platform-help" aria-live="polite">Bluetooth LE must be enabled on your computer. The browser will ask you to choose the TNC.</p>
+    <p id="message">Bluetooth connects directly to one TNC. For multiple browser clients on a shared node, each browser needs its own WebSocket-to-KISS bridge connection.</p>
+    <p class="notice" id="platform-help" aria-live="polite">Raw KISS-TCP cannot be opened directly by a normal browser. The firmware's TCP KISS service needs a WebSocket bridge for browser clients.</p>
   </section>
 
-  <section class="panel" aria-labelledby="station-title">
-    <h2 id="station-title">Station addresses</h2>
+  <section class="panel" aria-labelledby="user-title">
+    <h2 id="user-title">Your station and nearby peers</h2>
     <div class="fields">
-      <label for="local-call">This device callsign
-        <input id="local-call" value="TEST1" maxlength="9" autocomplete="off" spellcheck="false">
+      <label for="local-call">Radio node source callsign
+        <input id="local-call" value="ID0366" maxlength="9" autocomplete="off" spellcheck="false">
       </label>
-      <label for="peer-call">Other device callsign
-        <input id="peer-call" value="TEST2" maxlength="9" autocomplete="off" spellcheck="false">
+      <label for="display-name">Your display name
+        <input id="display-name" value="Field user" maxlength="24" autocomplete="nickname" spellcheck="false">
       </label>
     </div>
     <div class="actions">
-      <button class="primary" id="ping-button" type="button" disabled>Send PING</button>
-      <label><input id="auto-reply" type="checkbox" checked> Reply automatically to PINGs addressed to this device</label>
+      <label><input id="auto-presence" type="checkbox" checked> Announce presence while connected</label>
     </div>
-    <p>For SAR- nodes, set “This device callsign” to the node’s active source shown by serial <code>/status</code> (use the callsign without an SSID). The firmware rejects KISS frames with a different source. A BLE write confirms delivery to the TNC, not RF transmission; check the node’s serial log for queue, CSMA, and TX status.</p>
+    <p>Use the node's active source callsign from <code>/status</code>; the RFM69 firmware checks the AX.25 source callsign. This browser identity is <span class="peer-id" id="peer-id"></span>.</p>
+    <h3>Heard recently</h3>
+    <ul class="peer-list" id="peer-list" aria-live="polite"><li class="empty">No peers heard yet.</li></ul>
+    <div class="chat-compose">
+      <label for="recipient">Send to
+        <select id="recipient"><option value="*">Everyone nearby</option></select>
+      </label>
+      <input id="chat-input" maxlength="128" autocomplete="off" placeholder="Short message (128 UTF-8 bytes max)">
+      <button class="primary" id="send-button" type="button" disabled>Send</button>
+    </div>
+    <p>Presence beacons are sent about once a minute and expire after three minutes. Messages and presence use RF broadcast; “direct” only filters which browser displays a message. Other listeners can read or spoof them.</p>
+    <details>
+      <summary>Legacy PING test</summary>
+      <div class="fields">
+        <label for="ping-call">Other station callsign<input id="ping-call" value="TEST2" maxlength="9" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="actions"><button id="ping-button" type="button" disabled>Send PING</button><label><input id="auto-reply" type="checkbox" checked> Reply to PINGs for this callsign</label></div>
+    </details>
   </section>
 
   <section class="panel" aria-labelledby="log-title">
@@ -83,7 +118,7 @@
     <ol id="log" aria-live="polite"></ol>
   </section>
 
-  <p class="notice">KISS callsigns identify frames; they do not authenticate the sender. Test only on frequencies and equipment you are authorized to use.</p>
+  <p class="notice">KISS is only a frame transport; it provides no peer discovery, authentication, delivery acknowledgement, confidentiality, or routing. Use matching RF rates, channels, and callsigns, and transmit only on frequencies and equipment you are authorized to use.</p>
 
   <script>
     'use strict';
@@ -97,6 +132,9 @@
     const TFESC = 0xdd;
     const APP_PREFIX = 'SARTEST1:';
     const MAX_KISS_FRAME = 1024;
+    const MAX_INFO_BYTES = 256;
+    const PRESENCE_INTERVAL_MS = 60000;
+    const PEER_TIMEOUT_MS = 180000;
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     const $ = id => document.getElementById(id);
@@ -104,6 +142,13 @@
     let device = null;
     let writeCharacteristic = null;
     let notifyCharacteristic = null;
+    let webSocket = null;
+    let connected = false;
+    let presenceTimer = null;
+    let peerSweepTimer = null;
+    const peers = new Map();
+    const seenMessages = new Set();
+    const peerId = createPeerId();
     let pendingPing = null;
     let pingTimer = null;
     let streamStarted = false;
@@ -114,6 +159,12 @@
     function setStatus(text, state = 'idle') {
       $('connection-status').textContent = text;
       $('connection-dot').className = `dot${state === 'connected' ? ' connected' : state === 'error' ? ' error' : ''}`;
+    }
+
+    function createPeerId() {
+      const bytes = new Uint8Array(6);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
     }
 
     function log(text, kind = 'info') {
@@ -251,8 +302,12 @@
     }
 
     async function writeKiss(frame) {
-      if (!writeCharacteristic) throw new Error('BLE is not connected.');
       const wire = encodeKiss(frame);
+      if (webSocket?.readyState === WebSocket.OPEN) {
+        webSocket.send(wire);
+        return;
+      }
+      if (!writeCharacteristic) throw new Error('Radio link is not connected.');
       for (let offset = 0; offset < wire.length; offset += 20) {
         const chunk = wire.slice(offset, offset + 20);
         if (writeCharacteristic.writeValueWithoutResponse) {
@@ -268,14 +323,168 @@
     async function sendMessage(destination, text) {
       const source = parseCall($('local-call').value);
       const info = encoder.encode(text);
-      if (info.length > 256) throw new Error('Test message exceeds the TNC legacy 256-byte information limit.');
+      if (info.length > MAX_INFO_BYTES) throw new Error('Message exceeds the TNC 256-byte information limit.');
       const frame = encodeAx25(source, destination, info);
       await writeKiss(frame);
-      log(`KISS frame written to TNC (${callText(source)} > ${callText(destination)}); RF transmission is not acknowledged by KISS.`, 'submitted');
+      log(`KISS frame submitted (${callText(source)} > ${callText(destination)}); RF transmission is not acknowledged by KISS.`, 'submitted');
+    }
+
+    function encodeText(value) {
+      const bytes = encoder.encode(value);
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function decodeText(value) {
+      const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+      const binary = atob(base64 + '='.repeat((4 - base64.length % 4) % 4));
+      return decoder.decode(Uint8Array.from(binary, char => char.charCodeAt(0)));
+    }
+
+    async function announcePresence() {
+      if (!connected || !$('auto-presence').checked) return;
+      const name = $('display-name').value.trim().slice(0, 24) || 'Field user';
+      const info = encoder.encode(`${APP_PREFIX}HELLO:${peerId}:${encodeText(name)}`);
+      const frame = encodeAx25(parseCall($('local-call').value), parseCall('CQ'), info);
+      await writeKiss(frame);
+    }
+
+    async function sendChat() {
+      const text = $('chat-input').value.trim();
+      const recipient = $('recipient').value;
+      if (!text || !connected) return;
+      const textBytes = encoder.encode(text);
+      if (textBytes.length > 128) {
+        log('Message exceeds the 128-byte text limit.', 'TX error');
+        return;
+      }
+      $('send-button').disabled = true;
+      try {
+        const messageId = createPeerId();
+        const info = encoder.encode(`${APP_PREFIX}CHAT:${peerId}:${messageId}:${recipient}:${encodeText(text)}`);
+        if (info.length > MAX_INFO_BYTES) throw new Error('Message is too large for one AX.25 frame.');
+        const frame = encodeAx25(parseCall($('local-call').value), parseCall('CQ'), info);
+        await writeKiss(frame);
+        $('chat-input').value = '';
+        log(`KISS frame submitted to ${recipient === '*' ? 'Everyone nearby' : peers.get(recipient)?.name || 'peer'}: ${text}; RF delivery is not confirmed.`, 'submitted');
+      } catch (error) {
+        log(error.message, 'TX error');
+      } finally {
+        updateActionButtons();
+      }
+    }
+
+    function renderPeers() {
+      const list = $('peer-list');
+      const recipient = $('recipient');
+      const selected = recipient.value;
+      list.replaceChildren();
+      const availablePeers = [...peers.values()].sort((a, b) => a.name.localeCompare(b.name));
+      if (availablePeers.length === 0) {
+        const empty = document.createElement('li');
+        empty.className = 'empty';
+        empty.textContent = 'No peers heard yet.';
+        list.append(empty);
+      } else {
+        for (const peer of availablePeers) {
+          const item = document.createElement('li');
+          const name = document.createElement('strong');
+          const heard = document.createElement('span');
+          name.textContent = peer.name;
+          heard.className = 'time';
+          heard.textContent = `heard ${Math.max(0, Math.floor((Date.now() - peer.lastSeen) / 1000))}s ago`;
+          item.append(name, heard);
+          list.append(item);
+        }
+      }
+      recipient.replaceChildren(new Option('Everyone nearby', '*'));
+      for (const peer of availablePeers) recipient.add(new Option(peer.name, peer.id));
+      if (availablePeers.some(peer => peer.id === selected)) recipient.value = selected;
+    }
+
+    function sweepPeers() {
+      const now = Date.now();
+      let changed = false;
+      for (const [id, peer] of peers) {
+        if (now - peer.lastSeen > PEER_TIMEOUT_MS) {
+          peers.delete(id);
+          changed = true;
+        }
+      }
+      if (changed || peers.size > 0) renderPeers();
+    }
+
+    function startPresence() {
+      stopPresence();
+      if (!connected || !$('auto-presence').checked) return;
+      announcePresence().catch(error => log(`Presence announcement failed: ${error.message}`, 'warning'));
+      presenceTimer = setInterval(() => {
+        announcePresence().catch(error => log(`Presence announcement failed: ${error.message}`, 'warning'));
+      }, PRESENCE_INTERVAL_MS + Math.floor(Math.random() * 10000));
+    }
+
+    function stopPresence() {
+      if (presenceTimer) clearInterval(presenceTimer);
+      presenceTimer = null;
+    }
+
+    function updateActionButtons() {
+      $('connect-button').textContent = connected ? 'Disconnect' : 'Connect';
+      $('transport').disabled = connected;
+      $('send-button').disabled = !connected;
+      $('ping-button').disabled = !connected || pendingPing !== null;
+    }
+
+    function refreshTransportHelp() {
+      const bridge = $('transport').value === 'websocket';
+      $('bridge-field').hidden = !bridge;
+      $('message').textContent = bridge
+        ? 'Each browser opens its own WebSocket bridge session. The bridge must carry raw binary KISS frames to the node KISS-TCP service.'
+        : 'Bluetooth connects directly to one TNC. For multiple browser clients on a shared node, use separate WebSocket bridge sessions.';
+    }
+
+    function handleAppFrame(frame) {
+      if (!frame.info.startsWith(APP_PREFIX)) return false;
+      const payload = frame.info.slice(APP_PREFIX.length);
+      if (payload.startsWith('HELLO:')) {
+        const match = payload.slice(6).match(/^([0-9a-f]{12}):([A-Za-z0-9_-]*)$/);
+        if (!match || match[1] === peerId) return true;
+        let name;
+        try {
+          name = decodeText(match[2]).trim().slice(0, 24);
+        } catch {
+          return true;
+        }
+        if (!name) return true;
+        const previous = peers.get(match[1]);
+        peers.set(match[1], { id: match[1], name, lastSeen: Date.now() });
+        renderPeers();
+        if (!previous) log(`${name} is nearby.`, 'presence');
+        return true;
+      }
+      if (payload.startsWith('CHAT:')) {
+        const match = payload.slice(5).match(/^([0-9a-f]{12}):([0-9a-f]{12}):(\*|[0-9a-f]{12}):([A-Za-z0-9_-]*)$/);
+        if (!match || match[1] === peerId || (match[3] !== '*' && match[3] !== peerId)) return true;
+        const dedupeKey = `${match[1]}:${match[2]}`;
+        if (seenMessages.has(dedupeKey)) return true;
+        seenMessages.add(dedupeKey);
+        if (seenMessages.size > 200) seenMessages.delete(seenMessages.values().next().value);
+        try {
+          const text = decodeText(match[4]);
+          const sender = peers.get(match[1])?.name || callText(frame.source);
+          log(`${sender} → ${match[3] === '*' ? 'Everyone nearby' : 'You'}: ${text}`, 'received');
+        } catch {
+          log('Malformed text message received.', 'RX error');
+        }
+        return true;
+      }
+      return false;
     }
 
     async function handleAx25(frame) {
       log(`RX ${callText(frame.source)} > ${callText(frame.destination)}: ${frame.info}`, 'received');
+      if (handleAppFrame(frame)) return;
       const local = parseCall($('local-call').value);
       if (!sameCall(frame.destination, local) || !frame.info.startsWith(APP_PREFIX)) return;
 
@@ -288,6 +497,7 @@
         clearTimeout(pingTimer);
         pingTimer = null;
         pendingPing = null;
+        updateActionButtons();
         log('PING reply received.', 'success');
       }
     }
@@ -303,8 +513,9 @@
       writeCharacteristic = null;
       notifyCharacteristic = null;
       device = null;
-      $('ping-button').disabled = true;
-      $('connect-button').textContent = 'Connect to TNC';
+      connected = false;
+      stopPresence();
+      updateActionButtons();
       if (pingTimer) clearTimeout(pingTimer);
       pingTimer = null;
       pendingPing = null;
@@ -335,10 +546,11 @@
       notifyCharacteristic.addEventListener('characteristicvaluechanged', onNotifications);
       await notifyCharacteristic.startNotifications();
       resetKissStream();
-      $('ping-button').disabled = false;
-      $('connect-button').textContent = 'Disconnect';
-      setStatus(`Connected to ${device.name || 'KISS TNC'}`, 'connected');
-      log(`Connected to ${device.name || 'KISS TNC'}.`);
+      connected = true;
+      updateActionButtons();
+      setStatus('Connected to radio link (Bluetooth LE)', 'connected');
+      log('Connected to radio link over Bluetooth LE.');
+      startPresence();
     }
 
     async function disconnectBle() {
@@ -356,22 +568,100 @@
       else onGattDisconnected();
     }
 
+    async function connectWebSocket() {
+      const url = new URL($('bridge-url').value.trim());
+      if (!['ws:', 'wss:'].includes(url.protocol)) throw new Error('Use a ws:// or wss:// WebSocket bridge URL.');
+      if (window.location.protocol === 'https:' && url.protocol !== 'wss:') {
+        throw new Error('An HTTPS page requires a secure wss:// bridge URL.');
+      }
+      const socket = new WebSocket(url);
+      socket.binaryType = 'arraybuffer';
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          socket.close();
+          reject(new Error('WebSocket bridge connection timed out.'));
+        }, 8000);
+        socket.onopen = () => {
+          clearTimeout(timeout);
+          resolve();
+        };
+        socket.onerror = () => {
+          clearTimeout(timeout);
+          socket.close();
+          reject(new Error('WebSocket bridge connection failed.'));
+        };
+      });
+      webSocket = socket;
+      socket.onmessage = event => {
+        if (event.data instanceof ArrayBuffer) feedKiss(new Uint8Array(event.data));
+        else if (event.data instanceof Blob) {
+          event.data.arrayBuffer().then(data => feedKiss(new Uint8Array(data)));
+        }
+      };
+      socket.onclose = () => {
+        const wasConnected = connected;
+        webSocket = null;
+        connected = false;
+        stopPresence();
+        updateActionButtons();
+        resetKissStream();
+        if (wasConnected) {
+          setStatus('Disconnected');
+          log('WebSocket KISS bridge disconnected.');
+        }
+      };
+      connected = true;
+      resetKissStream();
+      updateActionButtons();
+      setStatus('Connected to radio link (WebSocket bridge)', 'connected');
+      log('Connected to radio link through WebSocket KISS bridge.');
+      startPresence();
+    }
+
+    async function disconnectConnection() {
+      if (webSocket) {
+        const socket = webSocket;
+        webSocket = null;
+        socket.close();
+        connected = false;
+        stopPresence();
+        updateActionButtons();
+        setStatus('Disconnected');
+        log('WebSocket KISS bridge closed.');
+        return;
+      }
+      await disconnectBle();
+    }
+
     $('connect-button').addEventListener('click', async () => {
       $('connect-button').disabled = true;
       try {
-        if (device?.gatt.connected) await disconnectBle();
-        else {
-          setStatus('Choose an ESP32-TNC or SAR node in the Bluetooth prompt…');
+        if (connected) await disconnectConnection();
+        else if ($('transport').value === 'ble') {
+          setStatus('Choose a radio node in the Bluetooth prompt…');
           await connectBle();
-        }
+        } else await connectWebSocket();
       } catch (error) {
+        if (device?.gatt.connected) device.gatt.disconnect();
+        else if (device) onGattDisconnected();
+        else if (webSocket) await disconnectConnection();
         setStatus(error.message, 'error');
         log(error.message, 'connection error');
-        if (device?.gatt.connected) device.gatt.disconnect();
-        else onGattDisconnected();
       } finally {
-        $('connect-button').disabled = false;
+        updateActionButtons();
       }
+    });
+
+    $('transport').addEventListener('change', refreshTransportHelp);
+    $('auto-presence').addEventListener('change', startPresence);
+    $('display-name').addEventListener('change', () => {
+      if (connected && $('auto-presence').checked) {
+        announcePresence().catch(error => log(`Presence update failed: ${error.message}`, 'warning'));
+      }
+    });
+    $('send-button').addEventListener('click', sendChat);
+    $('chat-input').addEventListener('keydown', event => {
+      if (event.key === 'Enter') sendChat();
     });
 
     $('ping-button').addEventListener('click', async () => {
@@ -381,7 +671,7 @@
       }
       $('ping-button').disabled = true;
       try {
-        const destination = parseCall($('peer-call').value);
+        const destination = parseCall($('ping-call').value);
         const random = new Uint8Array(6);
         crypto.getRandomValues(random);
         const token = Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -392,34 +682,39 @@
           pendingPing = null;
           pingTimer = null;
           log('PING timed out; no matching PONG received.', 'timeout');
+          updateActionButtons();
         }, 10000);
       } catch (error) {
         pendingPing = null;
         log(error.message, 'TX error');
       } finally {
-        $('ping-button').disabled = !writeCharacteristic;
+        updateActionButtons();
       }
     });
 
+    $('peer-id').textContent = peerId;
+    renderPeers();
+    peerSweepTimer = setInterval(sweepPeers, 15000);
+    refreshTransportHelp();
     if (!window.isSecureContext) {
       setStatus('Secure HTTPS page required', 'error');
       $('message').textContent = 'GitHub Pages provides HTTPS; open the published HTTPS URL, not a local file.';
-      $('platform-help').textContent = 'Bluetooth access is restricted to secure pages. Use the published HTTPS page or another trusted secure context.';
+      $('platform-help').textContent = 'Bluetooth access is restricted to secure pages. Use the published HTTPS page or a secure wss:// bridge.';
     } else {
       const platform = navigator.userAgentData?.platform || navigator.platform || '';
       if (/linux/i.test(platform)) {
-        $('platform-help').textContent = 'Linux: Chrome may require “Experimental Web Platform features” enabled at chrome://flags/#enable-experimental-web-platform-features. Restart Chrome afterward, and confirm a BLE adapter is powered and BlueZ is running.';
+        $('platform-help').textContent = 'Linux BLE: Chrome may require “Experimental Web Platform features” enabled at chrome://flags/#enable-experimental-web-platform-features. Restart Chrome afterward; confirm a BLE adapter is powered and BlueZ is running.';
       } else if (/win/i.test(platform)) {
-        $('platform-help').textContent = 'Windows: use an up-to-date Chrome build and an enabled Bluetooth LE adapter. Choose the TNC when Chrome opens its device picker.';
+        $('platform-help').textContent = 'Windows BLE: use an up-to-date Chrome build and an enabled Bluetooth LE adapter. Choose the TNC when Chrome opens its device picker.';
       } else if (/android/i.test(platform)) {
-        $('platform-help').textContent = 'Android: use Chrome with Bluetooth enabled and allow the site to access the selected TNC.';
+        $('platform-help').textContent = 'Android BLE: use Chrome with Bluetooth enabled and allow the site to access the selected TNC.';
       } else {
-        $('platform-help').textContent = 'Use Chrome on Android or a supported desktop system with Bluetooth LE enabled. The browser will ask you to choose the TNC.';
+        $('platform-help').textContent = 'BLE requires Chrome on a supported system with Bluetooth LE enabled. WebSocket KISS requires a compatible bridge.';
       }
     }
     if (window.isSecureContext && !navigator.bluetooth) {
-      setStatus('Web Bluetooth unavailable', 'error');
-      $('message').textContent = 'Web Bluetooth is not exposed by this browser. Check the browser/platform requirements below and open this page over HTTPS.';
+      setStatus('Bluetooth unavailable; bridge may be used');
+      $('platform-help').textContent += ' Web Bluetooth is not exposed in this browser; select WebSocket bridge if one is available.';
     }
   </script>
 </body>
